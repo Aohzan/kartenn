@@ -13,5 +13,13 @@
   "home.features.title": "Coming up",
   "home.features.cards": "Gift cards, vouchers and loyalty cards, with their balance and spending.",
   "home.features.wallets": "Wallets shared with your household.",
-  "home.features.checkout": "The barcode full screen at the checkout, even offline."
+  "home.features.checkout": "The barcode full screen at the checkout, even offline.",
+  "home.page_title": "Kartenn · Shared gift cards and vouchers",
+  "error.back": "Back to home",
+  "error.not_found.title": "Page not found",
+  "error.not_found.text": "This address leads to no page of Kartenn.",
+  "error.method.title": "Action not allowed",
+  "error.method.text": "This page does not accept this action.",
+  "error.internal.title": "Server error",
+  "error.internal.text": "Something went wrong on our side. Try again in a moment."
 }

@@ -1,0 +1,404 @@
+/* Kartenn, theme C: warm paper, ink, lime accent. Mobile first. */
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("../fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("../fonts/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../fonts/geist-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Colors */
+  --paper: #f3efe8;
+  --paper-raised: #faf8f4;
+  --paper-sunken: #ece7df;
+  --ink: #151515;
+  --ink-soft: #3d3a35;
+  --ink-line: #3a3733;
+  --muted: #5c574f;
+  --muted-on-ink: #bdb6aa;
+  --line: #cfc8bc;
+  --line-soft: #e4dfd6;
+  /* The lime accent goes on ink, or behind ink text: never as text on paper. */
+  --lime: #d4ff3a;
+  --white: #fff;
+  --glass: rgb(250 248 244 / 62%);
+  --shadow-card: 0 20px 40px -20px rgb(21 21 21 / 50%);
+  --shadow-float: 0 12px 30px -12px rgb(21 21 21 / 35%);
+
+  /* Type */
+  --font-display: "Bricolage Grotesque", "Geist", system-ui, sans-serif;
+  --font-text: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  /* Shapes and spacing */
+  --radius-chip: 6px;
+  --radius-panel: 20px;
+  --radius-card: 26px;
+  --radius-pill: 999px;
+  --tap: 44px;
+  --gutter: clamp(20px, 5vw, 40px);
+  --content: 1120px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--ink-soft);
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+}
+
+p,
+ul {
+  margin: 0;
+}
+
+/* Amounts, titles: Bricolage Grotesque. Card numbers and PINs: Geist Mono. */
+.amount {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.code {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--gutter);
+  top: -100px;
+  z-index: 10;
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--lime);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 12px;
+  color: var(--lime);
+}
+
+/* Layout */
+
+.site-header,
+.site-main,
+.site-footer {
+  width: 100%;
+  max-width: var(--content);
+  margin: 0 auto;
+  padding-left: max(var(--gutter), env(safe-area-inset-left));
+  padding-right: max(var(--gutter), env(safe-area-inset-right));
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  padding-top: max(16px, env(safe-area-inset-top));
+}
+
+.site-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  padding-top: 12px;
+  padding-bottom: 48px;
+}
+
+.site-footer {
+  padding-top: 20px;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line-soft);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+}
+
+/* A card with a lime magnetic strip. */
+.brand-mark {
+  position: relative;
+  width: 34px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--ink);
+}
+
+.brand-mark::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--lime);
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: lowercase;
+}
+
+/* Home page */
+
+.hero {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 28px;
+}
+
+.hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.display {
+  font-size: clamp(40px, 10vw, 72px);
+  max-width: 14ch;
+}
+
+.lead {
+  max-width: 34rem;
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  margin-top: 8px;
+  min-height: var(--tap);
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+/* Three cards fanned out, as in the login mockup; decorative only. */
+.card-fan {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  height: 260px;
+  margin: 0 auto;
+}
+
+.fan-card {
+  position: absolute;
+  width: 250px;
+  height: 158px;
+  border-radius: 24px;
+}
+
+.fan-card-back {
+  left: 6%;
+  top: 30px;
+  background: #e6007e;
+  transform: rotate(-14deg);
+}
+
+.fan-card-middle {
+  left: 14%;
+  top: 60px;
+  background: #f5b400;
+  transform: rotate(-4deg);
+}
+
+.fan-card-front {
+  left: 20%;
+  top: 90px;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  background: #3643ba;
+  color: var(--white);
+  box-shadow: var(--shadow-card);
+  transform: rotate(7deg);
+}
+
+.fan-card-front .amount {
+  font-size: 20px;
+}
+
+.fan-kind {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.fan-chip {
+  position: absolute;
+  right: 2%;
+  top: 10px;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  transform: rotate(6deg);
+}
+
+.section-title {
+  font-size: 28px;
+  margin-bottom: 16px;
+}
+
+.feature-list {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.feature {
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper-raised);
+}
+
+/* Error pages */
+
+.error-page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 24px 0;
+}
+
+.error-code {
+  display: inline-block;
+  padding: 2px 12px;
+  border-radius: var(--radius-chip);
+  background: var(--lime);
+  font-size: 20px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  margin-top: 8px;
+  padding: 0 26px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--lime);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.button:hover {
+  color: var(--lime);
+  background: var(--ink-soft);
+}
+
+@media (min-width: 720px) {
+  .feature-list {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .hero {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 420px;
+  }
+
+  .card-fan {
+    margin: 0;
+    flex: none;
+  }
+}

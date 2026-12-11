@@ -13,5 +13,13 @@
   "home.features.title": "Au programme",
   "home.features.cards": "Cartes cadeaux, bons et cartes de fidélité, avec leur solde et leurs dépenses.",
   "home.features.wallets": "Des portefeuilles partagés avec votre foyer.",
-  "home.features.checkout": "Le code-barres en plein écran à la caisse, même hors ligne."
+  "home.features.checkout": "Le code-barres en plein écran à la caisse, même hors ligne.",
+  "home.page_title": "Kartenn · Cartes cadeaux et bons partagés",
+  "error.back": "Retour à l’accueil",
+  "error.not_found.title": "Page introuvable",
+  "error.not_found.text": "Cette adresse ne mène à aucune page de Kartenn.",
+  "error.method.title": "Action impossible",
+  "error.method.text": "Cette page n’accepte pas cette action.",
+  "error.internal.title": "Erreur du serveur",
+  "error.internal.text": "Un problème est survenu de notre côté. Réessayez dans un instant."
 }

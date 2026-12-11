@@ -28,6 +28,7 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/config/` | `KARTENN_*` environment variables, validated at startup |
 | `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql` |
 | `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French |
+| `internal/web/` | Routes, security headers, `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
 | `.github/workflows/image.yml` | Image build, called by the CI; publishes `ghcr.io/aohzan/kartenn` for a release |
@@ -76,6 +77,12 @@ cards from confirmation emails. Status: early development, nothing released.
   Bricolage Grotesque for amounts and titles, Geist for text, Geist Mono for
   numbers and PINs. The mockup is the claude.ai design canvas
   <https://claude.ai/artifact/6CeE9xj13h6bwUWiRLhtVE> (page "Maquette C").
+- Pages: no inline script, style or event attribute, no third-party origin:
+  the CSP is `'self'` only. Static files are referenced with
+  `{{asset "css/app.css"}}`, which adds the content hash of the static tree
+  to the URL (served `immutable`); files inside `static/` refer to each
+  other with relative URLs. Theme C tokens are the custom properties at the
+  top of `static/css/app.css`.
 - Configuration comes from `KARTENN_*` environment variables only, read and
   validated by `internal/config` (every error reported at once); a new
   variable also goes in the README table.

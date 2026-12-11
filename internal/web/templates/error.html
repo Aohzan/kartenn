@@ -1,0 +1,9 @@
+{{define "title"}}{{.L.T .Data.Title}} · {{.L.T "app.name"}}{{end}}
+{{define "main"}}
+<section class="error-page">
+<p class="error-code amount">{{.Data.Status}}</p>
+<h1 class="display">{{.L.T .Data.Title}}</h1>
+<p class="lead">{{.L.T .Data.Text}}</p>
+<a class="button" href="/">{{.L.T "error.back"}}</a>
+</section>
+{{end}}
