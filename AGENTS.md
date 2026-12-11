@@ -27,8 +27,9 @@ cards from confirmation emails. Status: early development, nothing released.
 | `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `version` |
 | `internal/config/` | `KARTENN_*` environment variables, validated at startup |
 | `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql` |
+| `internal/auth/` | OIDC login (`oidc.go`: discovery on first use, PKCE, state, nonce) and the users and sessions in the database (`store.go`); `authtest/` serves a fake provider for the tests |
 | `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French |
-| `internal/web/` | Routes, security headers, `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons) |
+| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
 | `.github/workflows/image.yml` | Image build, called by the CI; publishes `ghcr.io/aohzan/kartenn` for a release |
@@ -64,6 +65,36 @@ cards from confirmation emails. Status: early development, nothing released.
   tools act only when called again with `confirm=true`. Files go through
   single-use upload URLs, never through the assistant.
 - Barcodes are always drawn black on white, whatever the theme.
+
+## Login and sessions
+
+- OIDC only until passkeys (phase 2): `KARTENN_OIDC_ISSUER`, `_CLIENT_ID` and
+  `_CLIENT_SECRET` are required, scopes `openid email profile`, no group
+  filtering in the app (the provider's policy decides). A user is the pair
+  issuer + `sub`; email and name are refreshed at each login, from the ID
+  token, else from UserInfo (Authelia 4.39+ keeps them out of the ID token),
+  whose `sub` must match.
+- Each login attempt has its own cookie, `kartenn_login_<state>`, so that
+  logins started in two tabs both succeed, at most `maxAttempts` pending ones
+  to keep the Cookie header small. A login ends the browser's previous
+  session.
+- Sessions are server-side: a random token in the cookie, its SHA-256 in
+  `sessions`. The cookie is HttpOnly, SameSite=Lax, and `__Host-` + Secure
+  when the base URL is https. A session ends after `auth.SessionTTL` without
+  use; its expiry moves at most once a day. Pages of a logged in user are
+  sent `Cache-Control: no-store`.
+- Logout ends the Kartenn session, then the provider's through its
+  `end_session_endpoint` when discovery announces one; otherwise the login
+  page tells that the provider session stays open.
+- Pages behind login are wrapped in `requireUser`, which sends the others to
+  `/login?next=<page>` (`safeNext` keeps local paths only).
+- CSRF: `http.CrossOriginProtection` refuses cross-site requests of every
+  unsafe method (`Sec-Fetch-Site`, `Origin`), so forms carry no token. State
+  changes only through POST, never GET.
+- Tests log in end to end against `authtest.NewProvider`, an httptest
+  provider (discovery, JWKS, authorization and token endpoints, checks PKCE
+  and `client_secret_basic`); see `newApp` and `browser` in
+  `internal/web/auth_test.go`.
 
 ## Conventions
 

@@ -12,10 +12,18 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/i18n"
 )
 
+// newTestServer returns the handler of a server with a fresh database and
+// an OIDC client that is never called: see newApp to log in.
 func newTestServer(t *testing.T, opts Options) http.Handler {
+	t.Helper()
+	return newServer(t, opts).Handler()
+}
+
+func newServer(t *testing.T, opts Options) *Server {
 	t.Helper()
 	if opts.I18n == nil {
 		b, err := i18n.Load()
@@ -27,11 +35,24 @@ func newTestServer(t *testing.T, opts Options) http.Handler {
 	if opts.Version == "" {
 		opts.Version = "test"
 	}
+	if opts.Users == nil {
+		opts.Users = auth.NewStore(newDB(t), nil)
+	}
+	if opts.OIDC == nil {
+		o, err := auth.NewOIDC(auth.OIDCConfig{
+			Issuer: "http://127.0.0.1:1", ClientID: "kartenn", ClientSecret: "secret",
+			RedirectURL: "http://localhost:8080/auth/callback",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts.OIDC = o
+	}
 	s, err := New(opts)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	return s.Handler()
+	return s
 }
 
 func get(t *testing.T, h http.Handler, target string, header http.Header) *httptest.ResponseRecorder {
@@ -85,15 +106,16 @@ func TestWrongMethodGetsTheTranslatedPage(t *testing.T) {
 }
 
 func TestHomeIsTranslated(t *testing.T) {
-	h := newTestServer(t, Options{Version: "1.2.3"})
+	b := newApp(t, appOptions{version: "1.2.3"}).browser(t)
+	b.mustLogin()
 	for _, tt := range []struct {
 		acceptLanguage, lang, title string
 	}{
-		{"", "fr", "Vos cartes cadeaux, toujours sous la main."},
-		{"en-US,en;q=0.9", "en", "Your gift cards, always at hand."},
-		{"de", "fr", "Vos cartes cadeaux"},
+		{"", "fr", "Bonjour, Alice"},
+		{"en-US,en;q=0.9", "en", "Hello, Alice"},
+		{"de", "fr", "Bonjour, Alice"},
 	} {
-		rec := get(t, h, "/", http.Header{"Accept-Language": {tt.acceptLanguage}})
+		rec := b.do(http.MethodGet, "/", http.Header{"Accept-Language": {tt.acceptLanguage}})
 		body := rec.Body.String()
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%q: status = %d", tt.acceptLanguage, rec.Code)
@@ -114,9 +136,14 @@ func TestHomeIsTranslated(t *testing.T) {
 }
 
 func TestPagesHaveNoInlineScriptOrStyle(t *testing.T) {
-	h := newTestServer(t, Options{})
-	for _, target := range []string{"/", "/nope"} {
-		body := get(t, h, target, nil).Body.String()
+	b := newApp(t, appOptions{}).browser(t)
+	pages := map[string]string{
+		"/login": b.do(http.MethodGet, "/login", nil).Body.String(),
+		"/nope":  b.do(http.MethodGet, "/nope", nil).Body.String(),
+	}
+	b.mustLogin()
+	pages["/"] = b.do(http.MethodGet, "/", nil).Body.String()
+	for target, body := range pages {
 		for _, bad := range []string{"<script>", "<style", " style=", " onclick=", " onload="} {
 			if strings.Contains(body, bad) {
 				t.Errorf("%s contains %q, which the CSP blocks", target, bad)
@@ -139,14 +166,7 @@ func TestUnknownPathGetsTheTranslatedPage(t *testing.T) {
 }
 
 func TestTemplateErrorGetsTheTranslatedPage(t *testing.T) {
-	b, err := i18n.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := New(Options{I18n: b})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := newServer(t, Options{})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	s.render(rec, req, http.StatusOK, "no-such-page", nil)
@@ -178,12 +198,18 @@ func TestErrorPagesUseKnownMessages(t *testing.T) {
 }
 
 func TestPagesHaveTheirOwnTitle(t *testing.T) {
-	h := newTestServer(t, Options{})
-	home := get(t, h, "/", http.Header{"Accept-Language": {"en"}}).Body.String()
+	b := newApp(t, appOptions{}).browser(t)
+	en := http.Header{"Accept-Language": {"en"}}
+	login := b.do(http.MethodGet, "/login", en).Body.String()
+	if !strings.Contains(login, "<title>Log in · Kartenn</title>") {
+		t.Errorf("login title missing:\n%s", login)
+	}
+	b.mustLogin()
+	home := b.do(http.MethodGet, "/", en).Body.String()
 	if !strings.Contains(home, "<title>Kartenn · Shared gift cards and vouchers</title>") {
 		t.Errorf("home title missing:\n%s", home)
 	}
-	missing := get(t, h, "/nope", http.Header{"Accept-Language": {"en"}}).Body.String()
+	missing := b.do(http.MethodGet, "/nope", en).Body.String()
 	if !strings.Contains(missing, "<title>Page not found · Kartenn</title>") {
 		t.Errorf("404 title missing:\n%s", missing)
 	}
@@ -199,7 +225,7 @@ func TestSecurityHeaders(t *testing.T) {
 	} {
 		u, _ := url.Parse(tt.base)
 		h := newTestServer(t, Options{BaseURL: u})
-		for _, target := range []string{"/", "/healthz", "/nope"} {
+		for _, target := range []string{"/", "/login", "/healthz", "/nope"} {
 			rec := get(t, h, target, nil)
 			csp := rec.Header().Get("Content-Security-Policy")
 			if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe-inline") || strings.Contains(csp, "data:") {
@@ -221,7 +247,7 @@ var staticURL = regexp.MustCompile(`/static/[0-9a-f]{12}/[a-z0-9/._-]+`)
 
 func TestStaticFilesAreVersionedAndCached(t *testing.T) {
 	h := newTestServer(t, Options{})
-	page := get(t, h, "/", nil).Body.String()
+	page := get(t, h, "/login", nil).Body.String()
 	urls := staticURL.FindAllString(page, -1)
 	if len(urls) < 3 {
 		t.Fatalf("static URLs in the page: %v", urls)

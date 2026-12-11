@@ -25,7 +25,7 @@ cartes cadeaux, bons et cartes de fidélité, et les partager avec son foyer.
 ## Configuration
 
 Kartenn reads `KARTENN_*` environment variables and refuses to start when
-one is invalid.
+one is invalid or a required one is missing.
 
 | Variable | Default | Content |
 | --- | --- | --- |
@@ -33,6 +33,26 @@ one is invalid.
 | `KARTENN_DATA_DIR` | `data` (`/data` in the image) | SQLite database and attachments |
 | `KARTENN_BASE_URL` | `http://localhost:<port>` | Public URL of the instance, `http` or `https`, at the root of its host |
 | `KARTENN_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `KARTENN_OIDC_ISSUER` | required | Issuer URL of the OpenID Connect provider, `https` (`http` only on localhost) |
+| `KARTENN_OIDC_CLIENT_ID` | required | Client registered at the provider |
+| `KARTENN_OIDC_CLIENT_SECRET` | required | Its secret, sent with HTTP Basic (`client_secret_basic`) |
+
+### Login
+
+Users log in with an OpenID Connect provider (Authelia, Keycloak,
+Authentik...): register a confidential client with the redirect URI
+`<KARTENN_BASE_URL>/auth/callback`, the authorization code flow with PKCE
+(S256), `client_secret_basic` and the scopes `openid email profile`. An account
+is created at the first login; who may log in is the provider's decision.
+
+`KARTENN_OIDC_ISSUER` must be exactly the `issuer` of the provider's
+`/.well-known/openid-configuration`, trailing slash included or not: with any
+difference, every login fails with a 502 and the log names both values.
+Email and name come from the ID token, or from the UserInfo endpoint when the
+ID token lacks them (Authelia 4.39 and later). When the provider announces an
+`end_session_endpoint`, logging out of Kartenn logs out there too: register
+`<KARTENN_BASE_URL>/login` as post-logout redirect URI. Otherwise the session
+at the provider stays open, and the logged out page says so.
 
 ## Development
 

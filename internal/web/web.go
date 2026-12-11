@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/i18n"
 )
 
@@ -29,13 +30,17 @@ type Pinger interface {
 	PingContext(ctx context.Context) error
 }
 
-// Options configure the Server. I18n is required.
+// Options configure the Server. I18n, Users and OIDC are required.
 type Options struct {
 	Version string
 	BaseURL *url.URL
 	I18n    *i18n.Bundle
 	// DB, when set, must answer for /healthz to report ok.
 	DB Pinger
+	// Users keeps the users and their sessions.
+	Users *auth.Store
+	// OIDC logs the users in.
+	OIDC *auth.OIDC
 }
 
 // Server holds the parsed templates and the static files.
@@ -50,6 +55,8 @@ type pageData struct {
 	// L translates: {{.L.T "key"}}.
 	L       *i18n.Locale
 	Version string
+	// User is the logged in user, nil on public pages.
+	User *auth.User
 	// Data is the page's own content.
 	Data any
 }
@@ -62,6 +69,7 @@ type errorPage struct {
 
 // errorPages are the error statuses with a translated page.
 var errorPages = map[int]errorPage{
+	http.StatusForbidden:           {http.StatusForbidden, "error.forbidden.title", "error.forbidden.text"},
 	http.StatusNotFound:            {http.StatusNotFound, "error.not_found.title", "error.not_found.text"},
 	http.StatusMethodNotAllowed:    {http.StatusMethodNotAllowed, "error.method.title", "error.method.text"},
 	http.StatusInternalServerError: {http.StatusInternalServerError, "error.internal.title", "error.internal.text"},
@@ -69,8 +77,8 @@ var errorPages = map[int]errorPage{
 
 // New parses the embedded templates and indexes the static files.
 func New(opts Options) (*Server, error) {
-	if opts.I18n == nil {
-		return nil, errors.New("web: the i18n bundle is required")
+	if opts.I18n == nil || opts.Users == nil || opts.OIDC == nil {
+		return nil, errors.New("web: the i18n bundle, the user store and the OIDC client are required")
 	}
 	static, err := fs.Sub(embedded, "static")
 	if err != nil {
@@ -114,14 +122,30 @@ func parsePages(fsys fs.FS, funcs template.FuncMap) (map[string]*template.Templa
 	return pages, nil
 }
 
-// Handler returns the routes of the application, behind the security headers.
+// Handler returns the routes of the application, behind the security
+// headers and the cross-origin protection of the unsafe methods.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /static/{version}/{path...}", s.assets.serve)
-	mux.HandleFunc("GET /{$}", s.home)
-	https := s.opts.BaseURL != nil && s.opts.BaseURL.Scheme == "https"
-	return securityHeaders(https, s.withErrorPages(mux))
+	mux.HandleFunc("GET /login", s.loginForm)
+	mux.HandleFunc("GET /auth/login", s.startLogin)
+	mux.HandleFunc("GET /auth/callback", s.callback)
+	mux.HandleFunc("POST /auth/logout", s.logout)
+	mux.HandleFunc("GET /{$}", s.requireUser(s.home))
+
+	// CSRF: browsers tell cross-site requests apart with Sec-Fetch-Site (or
+	// Origin), so forms need no token; the session cookie is SameSite=Lax too.
+	csrf := http.NewCrossOriginProtection()
+	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.renderError(w, r, http.StatusForbidden)
+	}))
+	return securityHeaders(s.https(), csrf.Handler(s.withErrorPages(mux)))
+}
+
+// https tells whether the instance is served over https.
+func (s *Server) https() bool {
+	return s.opts.BaseURL != nil && s.opts.BaseURL.Scheme == "https"
 }
 
 // withErrorPages serves the mux, with the translated error page where it
@@ -193,21 +217,26 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "home", nil)
 }
 
-// locale picks the language of the request. Users do not log in yet: once
-// they do, their own setting comes first.
+// locale picks the language of the request: the user's own setting, then
+// the browser's.
 func (s *Server) locale(r *http.Request) *i18n.Locale {
-	return s.opts.I18n.Match("", r.Header.Get("Accept-Language"))
+	var setting string
+	if u := userFrom(r.Context()); u != nil {
+		setting = u.Locale
+	}
+	return s.opts.I18n.Match(setting, r.Header.Get("Accept-Language"))
 }
 
 // render executes a page into a buffer first, so that a template error
 // gives a clean, translated 500 instead of half a page.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, data any) {
 	l := s.locale(r)
-	buf, err := s.execute(page, pageData{L: l, Version: s.opts.Version, Data: data})
+	user := userFrom(r.Context())
+	buf, err := s.execute(page, pageData{L: l, Version: s.opts.Version, User: user, Data: data})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "render", "page", page, "error", err)
 		status = http.StatusInternalServerError
-		if buf, err = s.execute("error", pageData{L: l, Version: s.opts.Version, Data: errorPages[status]}); err != nil {
+		if buf, err = s.execute("error", pageData{L: l, Version: s.opts.Version, User: user, Data: errorPages[status]}); err != nil {
 			slog.ErrorContext(r.Context(), "render", "page", "error", "error", err)
 			http.Error(w, http.StatusText(status), status)
 			return
@@ -216,7 +245,12 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Language", l.Lang())
-	h.Set("Cache-Control", "no-cache")
+	if user != nil {
+		// Pages of a logged in user stay out of every cache.
+		h.Set("Cache-Control", "no-store")
+	} else {
+		h.Set("Cache-Control", "no-cache")
+	}
 	h.Add("Vary", "Accept-Language")
 	w.WriteHeader(status)
 	_, _ = buf.WriteTo(w) // only fails when the client is gone

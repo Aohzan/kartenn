@@ -38,6 +38,7 @@
   --line-soft: #e4dfd6;
   /* The lime accent goes on ink, or behind ink text: never as text on paper. */
   --lime: #d4ff3a;
+  --danger: #a3410f;
   --white: #fff;
   --glass: rgb(250 248 244 / 62%);
   --shadow-card: 0 20px 40px -20px rgb(21 21 21 / 50%);
@@ -215,7 +216,41 @@ ul {
   text-transform: lowercase;
 }
 
-/* Home page */
+/* Session in the header: the user's name and the logout button. */
+.session {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.session-user {
+  overflow: hidden;
+  max-width: 40vw;
+  color: var(--muted);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.button-ghost {
+  min-height: var(--tap);
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button-ghost:hover {
+  background: var(--paper-sunken);
+}
+
+/* Login page: the hero of the mockup's login screen. */
 
 .hero {
   display: flex;
@@ -261,6 +296,43 @@ ul {
   flex: none;
   border-radius: 50%;
   background: var(--lime);
+}
+
+.login-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+  max-width: 26rem;
+}
+
+.button-wide {
+  min-height: 58px;
+  margin-top: 0;
+}
+
+.login-note {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.alert {
+  max-width: 34rem;
+  padding: 14px 18px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-panel);
+  background: var(--paper-raised);
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.notice {
+  max-width: 34rem;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper-raised);
 }
 
 /* Three cards fanned out, as in the login mockup; decorative only. */
@@ -325,6 +397,14 @@ ul {
   font-size: 13px;
   font-weight: 600;
   transform: rotate(6deg);
+}
+
+/* Home page */
+
+.welcome {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .section-title {

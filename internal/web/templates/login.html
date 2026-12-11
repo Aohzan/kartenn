@@ -1,0 +1,24 @@
+{{define "title"}}{{.L.T "login.page_title"}}{{end}}
+{{define "main"}}
+<section class="hero login">
+<div class="hero-text">
+<h1 class="display">{{.L.T "login.title"}}</h1>
+<p class="lead">{{.L.T "login.lead"}}</p>
+{{with .Data.Error}}<p class="alert" role="alert">{{$.L.T .}}</p>{{end}}
+{{if .Data.LoggedOut}}<p class="notice" role="status">{{.L.T "login.logged_out" .Data.Provider}}</p>{{end}}
+<div class="login-actions">
+<a class="button button-wide" href="{{.Data.LoginURL}}">{{.L.T "login.button" .Data.Provider}}</a>
+<p class="login-note">{{.L.T "login.note" .Data.Instance}}</p>
+</div>
+</div>
+<div class="card-fan" aria-hidden="true">
+<div class="fan-card fan-card-back"></div>
+<div class="fan-card fan-card-middle"></div>
+<div class="fan-card fan-card-front">
+<span class="amount">{{.L.T "login.sample.amount"}}</span>
+<span class="fan-kind">{{.L.T "login.sample.kind"}}</span>
+</div>
+<span class="fan-chip">{{.L.T "login.sample.discount"}}</span>
+</div>
+</section>
+{{end}}
