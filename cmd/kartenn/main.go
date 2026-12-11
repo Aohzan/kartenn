@@ -87,6 +87,8 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 		RedirectURL:  cfg.BaseURL.JoinPath("/auth/callback").String(),
 		// Only used when the provider announces an end_session_endpoint.
 		PostLogoutRedirectURL: cfg.BaseURL.JoinPath("/login").String(),
+		// Only used when the provider announces none.
+		FallbackLogoutURL: cfg.OIDC.LogoutURL,
 	})
 	if err != nil {
 		return err

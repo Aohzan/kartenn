@@ -64,6 +64,7 @@ type appOptions struct {
 	secret  string // client secret, the provider's by default
 	issuer  string // issuer, the provider's by default
 	version string
+	logout  string // KARTENN_OIDC_LOGOUT_URL, none by default
 }
 
 func newApp(t *testing.T, o appOptions) *app {
@@ -95,6 +96,7 @@ func newApp(t *testing.T, o appOptions) *app {
 		Now:          a.clock.Now,
 		// Used only when the provider announces an end_session_endpoint.
 		PostLogoutRedirectURL: base.JoinPath("/login").String(),
+		FallbackLogoutURL:     o.logout,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -478,7 +480,8 @@ func TestLogout(t *testing.T) {
 }
 
 func TestLogoutAtTheProvider(t *testing.T) {
-	a := newApp(t, appOptions{})
+	// The end_session_endpoint comes before KARTENN_OIDC_LOGOUT_URL.
+	a := newApp(t, appOptions{logout: "https://auth.example.org/logout"})
 	a.provider.SetEndSession(true)
 	b := a.browser(t)
 	b.mustLogin()
@@ -486,6 +489,53 @@ func TestLogoutAtTheProvider(t *testing.T) {
 	want := a.provider.URL + "/logout?client_id=kartenn&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A8080%2Flogin"
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
 		t.Fatalf("logout: %d to %q, want %q", rec.Code, rec.Header().Get("Location"), want)
+	}
+	if rec := b.do(http.MethodGet, "/", nil); rec.Code != http.StatusSeeOther {
+		t.Errorf("home after logout: %d, want a redirection to the login page", rec.Code)
+	}
+}
+
+func TestLogoutAtTheConfiguredURL(t *testing.T) {
+	const logout = "https://auth.example.org/logout?rd=http%3A%2F%2Flocalhost%3A8080%2Flogin"
+	a := newApp(t, appOptions{logout: logout})
+	b := a.browser(t)
+	b.mustLogin()
+	rec := b.do(http.MethodPost, "/auth/logout", nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != logout {
+		t.Fatalf("logout: %d to %q, want %q", rec.Code, rec.Header().Get("Location"), logout)
+	}
+	if c := setCookie(rec, "kartenn_session"); c == nil || c.MaxAge >= 0 {
+		t.Errorf("logout: cookie %+v, want it cleared", c)
+	}
+	var n int
+	if err := a.db.QueryRowContext(t.Context(), "SELECT count(*) FROM sessions").Scan(&n); err != nil || n != 0 {
+		t.Errorf("sessions after logout = %d (%v), want 0", n, err)
+	}
+}
+
+func TestLogoutAtTheConfiguredURLWhenTheProviderIsDown(t *testing.T) {
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	const logout = "https://auth.example.org/logout"
+	a := newApp(t, appOptions{issuer: down.URL, logout: logout})
+	// A session opened before the provider went down.
+	users := auth.NewStore(a.db, a.clock.Now)
+	user, err := users.UpsertUser(t.Context(), auth.Identity{Issuer: down.URL, Subject: "alice", Name: "Alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := users.CreateSession(t.Context(), user.ID, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := a.browser(t)
+	b.cookies["kartenn_session"] = &http.Cookie{Name: "kartenn_session", Value: token} //nolint:gosec // G124: only name and value are sent back
+	if rec := b.do(http.MethodGet, "/", nil); rec.Code != http.StatusOK {
+		t.Fatalf("home before logout: %d, want 200", rec.Code)
+	}
+	rec := b.do(http.MethodPost, "/auth/logout", nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != logout {
+		t.Fatalf("logout: %d to %q, want %q", rec.Code, rec.Header().Get("Location"), logout)
 	}
 	if rec := b.do(http.MethodGet, "/", nil); rec.Code != http.StatusSeeOther {
 		t.Errorf("home after logout: %d, want a redirection to the login page", rec.Code)

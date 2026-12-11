@@ -9,6 +9,10 @@ import (
 // urlWithPassword is a base URL with fake credentials, which Load rejects.
 const urlWithPassword = "https://me:secret@example.org" //nolint:gosec // G101: fake test credentials
 
+// badURLWithPassword is not a URL (a space in the host) and holds fake
+// credentials.
+const badURLWithPassword = "https://me:secret@auth example.org/logout" //nolint:gosec // G101: fake test credentials
+
 // oidcVars are the required OIDC settings, added to every env of the tests.
 var oidcVars = map[string]string{
 	"KARTENN_OIDC_ISSUER":        "https://auth.example.org",
@@ -68,6 +72,37 @@ func TestLoadAcceptsLocalHTTPIssuers(t *testing.T) {
 	}
 }
 
+func TestLoadLogoutURL(t *testing.T) {
+	for _, logout := range []string{
+		"https://auth.example.org/logout?rd=https%3A%2F%2Fkartenn.example.org%2Flogin",
+		"https://auth.example.org/logout",
+		"http://localhost:9091/logout",
+		"http://127.0.0.1:9091/logout",
+	} {
+		cfg, err := Load(env(map[string]string{"KARTENN_OIDC_LOGOUT_URL": logout}))
+		if err != nil {
+			t.Errorf("%s: %v", logout, err)
+			continue
+		}
+		if cfg.OIDC.LogoutURL != logout {
+			t.Errorf("LogoutURL = %q, want %q unchanged", cfg.OIDC.LogoutURL, logout)
+		}
+	}
+}
+
+func TestLoadInvalidLogoutURLHidesItsValue(t *testing.T) {
+	_, err := Load(env(map[string]string{"KARTENN_OIDC_LOGOUT_URL": badURLWithPassword}))
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if !strings.Contains(err.Error(), "KARTENN_OIDC_LOGOUT_URL: not a valid URL: ") {
+		t.Errorf("error %q does not give the parse error", err)
+	}
+	if strings.Contains(err.Error(), "secret") {
+		t.Errorf("error %q prints the credentials", err)
+	}
+}
+
 func TestLoadValues(t *testing.T) {
 	cfg, err := Load(env(map[string]string{
 		"KARTENN_ADDR":      "127.0.0.1:9000",
@@ -98,25 +133,31 @@ func TestLoadDefaultBaseURLFollowsThePort(t *testing.T) {
 
 func TestLoadRejectsInvalidValues(t *testing.T) {
 	tests := map[string]map[string]string{
-		"address without port":   {"KARTENN_ADDR": "localhost"},
-		"port out of range":      {"KARTENN_ADDR": ":70000"},
-		"port zero":              {"KARTENN_ADDR": ":0"},
-		"named port":             {"KARTENN_ADDR": ":http"},
-		"relative base URL":      {"KARTENN_BASE_URL": "/kartenn"},
-		"other scheme":           {"KARTENN_BASE_URL": "ftp://example.org"},
-		"base URL with a path":   {"KARTENN_BASE_URL": "https://example.org/kartenn"},
-		"base URL with query":    {"KARTENN_BASE_URL": "https://example.org/?a=b"},
-		"base URL with fragment": {"KARTENN_BASE_URL": "https://example.org/#top"},
-		"base URL with user":     {"KARTENN_BASE_URL": urlWithPassword},
-		"unknown log level":      {"KARTENN_LOG_LEVEL": "verbose"},
-		"no issuer":              {"KARTENN_OIDC_ISSUER": ""},
-		"relative issuer":        {"KARTENN_OIDC_ISSUER": "auth.example.org"},
-		"remote http issuer":     {"KARTENN_OIDC_ISSUER": "http://auth.example.org"},
-		"issuer with query":      {"KARTENN_OIDC_ISSUER": "https://auth.example.org/?a=b"},
-		"issuer with user":       {"KARTENN_OIDC_ISSUER": urlWithPassword},
-		"other issuer scheme":    {"KARTENN_OIDC_ISSUER": "ftp://auth.example.org"},
-		"no client id":           {"KARTENN_OIDC_CLIENT_ID": ""},
-		"no client secret":       {"KARTENN_OIDC_CLIENT_SECRET": ""},
+		"address without port":      {"KARTENN_ADDR": "localhost"},
+		"port out of range":         {"KARTENN_ADDR": ":70000"},
+		"port zero":                 {"KARTENN_ADDR": ":0"},
+		"named port":                {"KARTENN_ADDR": ":http"},
+		"relative base URL":         {"KARTENN_BASE_URL": "/kartenn"},
+		"other scheme":              {"KARTENN_BASE_URL": "ftp://example.org"},
+		"base URL with a path":      {"KARTENN_BASE_URL": "https://example.org/kartenn"},
+		"base URL with query":       {"KARTENN_BASE_URL": "https://example.org/?a=b"},
+		"base URL with fragment":    {"KARTENN_BASE_URL": "https://example.org/#top"},
+		"base URL with user":        {"KARTENN_BASE_URL": urlWithPassword},
+		"unknown log level":         {"KARTENN_LOG_LEVEL": "verbose"},
+		"no issuer":                 {"KARTENN_OIDC_ISSUER": ""},
+		"relative issuer":           {"KARTENN_OIDC_ISSUER": "auth.example.org"},
+		"remote http issuer":        {"KARTENN_OIDC_ISSUER": "http://auth.example.org"},
+		"issuer with query":         {"KARTENN_OIDC_ISSUER": "https://auth.example.org/?a=b"},
+		"issuer with user":          {"KARTENN_OIDC_ISSUER": urlWithPassword},
+		"other issuer scheme":       {"KARTENN_OIDC_ISSUER": "ftp://auth.example.org"},
+		"no client id":              {"KARTENN_OIDC_CLIENT_ID": ""},
+		"no client secret":          {"KARTENN_OIDC_CLIENT_SECRET": ""},
+		"relative logout URL":       {"KARTENN_OIDC_LOGOUT_URL": "/logout"},
+		"logout URL without scheme": {"KARTENN_OIDC_LOGOUT_URL": "auth.example.org/logout"},
+		"remote http logout URL":    {"KARTENN_OIDC_LOGOUT_URL": "http://auth.example.org/logout"},
+		"other logout URL scheme":   {"KARTENN_OIDC_LOGOUT_URL": "javascript://auth.example.org/%0aalert(1)"},
+		"logout URL with user":      {"KARTENN_OIDC_LOGOUT_URL": urlWithPassword + "/logout"},
+		"logout URL with fragment":  {"KARTENN_OIDC_LOGOUT_URL": "https://auth.example.org/logout#top"},
 	}
 	for name, vars := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -129,16 +170,17 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 
 func TestLoadReportsEveryError(t *testing.T) {
 	_, err := Load(env(map[string]string{
-		"KARTENN_ADDR":           "nope",
-		"KARTENN_BASE_URL":       urlWithPassword,
-		"KARTENN_LOG_LEVEL":      "loud",
-		"KARTENN_OIDC_ISSUER":    urlWithPassword,
-		"KARTENN_OIDC_CLIENT_ID": "",
+		"KARTENN_ADDR":            "nope",
+		"KARTENN_BASE_URL":        urlWithPassword,
+		"KARTENN_LOG_LEVEL":       "loud",
+		"KARTENN_OIDC_ISSUER":     urlWithPassword,
+		"KARTENN_OIDC_CLIENT_ID":  "",
+		"KARTENN_OIDC_LOGOUT_URL": "http://auth.example.org/logout",
 	}))
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, name := range []string{"KARTENN_ADDR", "KARTENN_BASE_URL", "KARTENN_LOG_LEVEL", "KARTENN_OIDC_ISSUER", "KARTENN_OIDC_CLIENT_ID"} {
+	for _, name := range []string{"KARTENN_ADDR", "KARTENN_BASE_URL", "KARTENN_LOG_LEVEL", "KARTENN_OIDC_ISSUER", "KARTENN_OIDC_CLIENT_ID", "KARTENN_OIDC_LOGOUT_URL"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not name %s", err, name)
 		}

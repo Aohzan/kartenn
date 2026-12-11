@@ -36,6 +36,7 @@ one is invalid or a required one is missing.
 | `KARTENN_OIDC_ISSUER` | required | Issuer URL of the OpenID Connect provider, `https` (`http` only on localhost) |
 | `KARTENN_OIDC_CLIENT_ID` | required | Client registered at the provider |
 | `KARTENN_OIDC_CLIENT_SECRET` | required | Its secret, sent with HTTP Basic (`client_secret_basic`) |
+| `KARTENN_OIDC_LOGOUT_URL` | none | Logout page of the provider, used when it announces no `end_session_endpoint`, `https` (`http` only on localhost) |
 
 ### Login
 
@@ -51,8 +52,13 @@ difference, every login fails with a 502 and the log names both values.
 Email and name come from the ID token, or from the UserInfo endpoint when the
 ID token lacks them (Authelia 4.39 and later). When the provider announces an
 `end_session_endpoint`, logging out of Kartenn logs out there too: register
-`<KARTENN_BASE_URL>/login` as post-logout redirect URI. Otherwise the session
-at the provider stays open, and the logged out page says so.
+`<KARTENN_BASE_URL>/login` as post-logout redirect URI. Otherwise logout sends
+the browser to `KARTENN_OIDC_LOGOUT_URL` when set, such as Authelia's (4.39 has
+no `end_session_endpoint`):
+`https://auth.example.org/logout?rd=https%3A%2F%2Fkartenn.example.org%2Flogin`.
+This ends the provider's single sign-on session, so it logs the user out of
+every application that uses it, not only Kartenn. Without it, the session at
+the provider stays open, and the logged out page says so.
 
 ## Development
 

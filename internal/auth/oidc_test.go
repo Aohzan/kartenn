@@ -160,9 +160,50 @@ func TestLogoutURL(t *testing.T) {
 		t.Errorf("LogoutURL = %q, want %q", got, want)
 	}
 
+	// The end_session_endpoint comes before the fallback.
+	o.cfg.FallbackLogoutURL = "https://auth.example.org/logout?rd=x"
+	if got := o.LogoutURL(t.Context()); got != want {
+		t.Errorf("with a fallback: LogoutURL = %q, want %q", got, want)
+	}
+
+	o.cfg.FallbackLogoutURL = ""
 	o.cfg.PostLogoutRedirectURL = ""
 	if got := o.LogoutURL(t.Context()); got != "" {
 		t.Errorf("without a post-logout redirection: LogoutURL = %q, want none", got)
+	}
+}
+
+func TestLogoutURLFallback(t *testing.T) {
+	p := authtest.NewProvider(t)
+	const fallback = "https://auth.example.org/logout?rd=https%3A%2F%2Fkartenn.test%2Flogin"
+	o, err := NewOIDC(OIDCConfig{
+		Issuer: p.URL, ClientID: authtest.ClientID, ClientSecret: authtest.ClientSecret,
+		RedirectURL: redirectURL, PostLogoutRedirectURL: "http://kartenn.test/login",
+		FallbackLogoutURL: fallback,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := o.LogoutURL(t.Context()); got != fallback {
+		t.Errorf("no end_session_endpoint: LogoutURL = %q, want the fallback %q", got, fallback)
+	}
+
+	// Without a post-logout redirection, the end_session_endpoint is skipped.
+	p.SetEndSession(true)
+	o.provider.Store(nil)
+	o.cfg.PostLogoutRedirectURL = ""
+	if got := o.LogoutURL(t.Context()); got != fallback {
+		t.Errorf("without a post-logout redirection: LogoutURL = %q, want the fallback %q", got, fallback)
+	}
+
+	// Nor does a provider that cannot be reached keep the user there.
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	o.provider.Store(nil)
+	o.cfg.Issuer = down.URL
+	o.cfg.PostLogoutRedirectURL = "http://kartenn.test/login"
+	if got := o.LogoutURL(t.Context()); got != fallback {
+		t.Errorf("provider down: LogoutURL = %q, want the fallback %q", got, fallback)
 	}
 }
 
