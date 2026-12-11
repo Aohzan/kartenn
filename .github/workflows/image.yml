@@ -3,7 +3,19 @@ name: Image
 
 # Builds the container image; called by the CI, either to check that it
 # builds (push: false) or to publish a release to ghcr.io (push: true).
+# Run it by hand to publish the image of an existing release tag again.
 on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Release tag to publish (for example v0.1.0)
+        required: true
+        type: string
+      push:
+        description: Publish the multi-arch image to ghcr.io
+        required: false
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       ref:
