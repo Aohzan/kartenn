@@ -22,7 +22,7 @@
     [
       "@semantic-release/exec",
       {
-        "successCmd": "if [ -n \"${GITHUB_OUTPUT:-}\" ]; then echo \"tag=${nextRelease.gitTag}\" >> \"$GITHUB_OUTPUT\"; fi"
+        "successCmd": "if [ -n \"$GITHUB_OUTPUT\" ]; then echo \"tag=${nextRelease.gitTag}\" >> \"$GITHUB_OUTPUT\"; fi"
       }
     ]
   ]
