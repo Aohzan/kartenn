@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func bundle(t *testing.T) *Bundle {
@@ -69,6 +70,54 @@ func TestT(t *testing.T) {
 	}
 	if !l.Has("login.title") || l.Has("no.such.key") {
 		t.Error("Has")
+	}
+}
+
+// TestPluralsTakeTheCount checks that the forms of a plural message, which
+// N formats with the count first, use it.
+func TestPluralsTakeTheCount(t *testing.T) {
+	b := bundle(t)
+	for _, lang := range b.Langs() {
+		l := b.Locale(lang)
+		for _, key := range l.Keys() {
+			if !strings.HasSuffix(key, ".one") && !strings.HasSuffix(key, ".other") {
+				continue
+			}
+			if v := verbs(l.T(key)); len(v) == 0 || v[0] != "%d" {
+				t.Errorf("%s: %s must start its verbs with %%d, has %v", lang, key, v)
+			}
+		}
+	}
+}
+
+func TestN(t *testing.T) {
+	b := bundle(t)
+	for _, tt := range []struct {
+		lang string
+		n    int
+		want string
+	}{
+		{"fr", 0, "0 membre"},
+		{"fr", 1, "1 membre"},
+		{"fr", 2, "2 membres"},
+		{"en", 0, "0 members"},
+		{"en", 1, "1 member"},
+		{"en", 3, "3 members"},
+	} {
+		if got := b.Locale(tt.lang).N("wallets.members", tt.n); got != tt.want {
+			t.Errorf("%s N(%d) = %q, want %q", tt.lang, tt.n, got, tt.want)
+		}
+	}
+}
+
+func TestDate(t *testing.T) {
+	b := bundle(t)
+	day := time.Date(2026, 12, 8, 23, 0, 0, 0, time.UTC)
+	if got := b.Locale("fr").Date(day); got != "08/12/2026" {
+		t.Errorf("fr date = %q", got)
+	}
+	if got := b.Locale("en").Date(day); got != "8 Dec 2026" {
+		t.Errorf("en date = %q", got)
 	}
 }
 

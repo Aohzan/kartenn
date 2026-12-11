@@ -14,6 +14,7 @@ import (
 
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/wallet"
 )
 
 // newTestServer returns the handler of a server with a fresh database and
@@ -35,8 +36,10 @@ func newServer(t *testing.T, opts Options) *Server {
 	if opts.Version == "" {
 		opts.Version = "test"
 	}
-	if opts.Users == nil {
-		opts.Users = auth.NewStore(newDB(t), nil)
+	if opts.Users == nil || opts.Wallets == nil {
+		database := newDB(t)
+		opts.Users = auth.NewStore(database, nil)
+		opts.Wallets = wallet.NewStore(database, nil)
 	}
 	if opts.OIDC == nil {
 		o, err := auth.NewOIDC(auth.OIDCConfig{
@@ -328,7 +331,7 @@ func TestTemplatesUseKnownMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := regexp.MustCompile(`\.L\.T\s+"([^"]+)"`)
+	key := regexp.MustCompile(`\.L\.([TN])\s+"([^"]+)"`)
 	files, err := fs.Glob(embedded, "templates/*.html")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("templates: %v %v", files, err)
@@ -339,9 +342,15 @@ func TestTemplatesUseKnownMessages(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range key.FindAllStringSubmatch(string(src), -1) {
-			for _, lang := range b.Langs() {
-				if !b.Locale(lang).Has(m[1]) {
-					t.Errorf("%s: key %q is missing from the %s catalog", file, m[1], lang)
+			keys := []string{m[2]}
+			if m[1] == "N" { // plural: one key per form
+				keys = []string{m[2] + ".one", m[2] + ".other"}
+			}
+			for _, k := range keys {
+				for _, lang := range b.Langs() {
+					if !b.Locale(lang).Has(k) {
+						t.Errorf("%s: key %q is missing from the %s catalog", file, k, lang)
+					}
 				}
 			}
 		}

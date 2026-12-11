@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Default is the language used when neither the user nor the browser asks
@@ -41,6 +42,22 @@ func (l *Locale) T(key string, args ...any) string {
 		return fmt.Sprintf(msg, args...)
 	}
 	return msg
+}
+
+// N returns the message of key for the count n, formatted with n and args:
+// key.one for the singular, key.other for the plural.
+func (l *Locale) N(key string, n int, args ...any) string {
+	form := ".other"
+	// French puts 0 in the singular, English in the plural.
+	if n == 1 || (n == 0 && l.lang == "fr") {
+		form = ".one"
+	}
+	return l.T(key+form, append([]any{n}, args...)...)
+}
+
+// Date formats the day of t with the layout of the format.date message.
+func (l *Locale) Date(t time.Time) string {
+	return t.Format(l.T("format.date"))
 }
 
 // Has reports whether the catalog has key.

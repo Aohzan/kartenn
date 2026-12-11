@@ -28,8 +28,9 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/config/` | `KARTENN_*` environment variables, validated at startup |
 | `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql` |
 | `internal/auth/` | OIDC login (`oidc.go`: discovery on first use, PKCE, state, nonce) and the users and sessions in the database (`store.go`); `authtest/` serves a fake provider for the tests |
-| `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French |
-| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons) |
+| `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French. `{{.L.N "key" n}}` picks `key.one` or `key.other`, `{{.L.Date (local t)}}` formats with `format.date` in `KARTENN_TIMEZONE` |
+| `internal/wallet/` | Wallets, members and invite links (`Store`); every method takes the acting user and checks the membership in its transaction |
+| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons) |
 | `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
@@ -44,7 +45,14 @@ cards from confirmation emails. Status: early development, nothing released.
   functions or `INSERT OR ...`); only the migrations are per database.
   Placeholders are numbered, `$1, $2...` (never `?`): the SQLite driver
   binds them by position, as pgx does.
-- Times are stored in UTC in `TIMESTAMP` columns and scan into `time.Time`.
+- Times are stored in UTC in `TIMESTAMP` columns and scan into `time.Time`;
+  pages show them in `KARTENN_TIMEZONE` (template function `local`).
+- A transaction that changes the members of a wallet, its roles or its
+  invites, or deletes it, starts with `UPDATE wallets SET id = id WHERE id =
+  $1` (`lockWallet`): on PostgreSQL, the checks of concurrent transactions
+  on the same wallet (at least one owner...) then see each other's changes.
+- Deleting a user must delete their personal wallet explicitly:
+  `wallets.created_by` is `ON DELETE SET NULL`, which would orphan it.
 
 ## Domain rules
 
@@ -52,6 +60,21 @@ cards from confirmation emails. Status: early development, nothing released.
   shared wallets have owners and members. Every member views, spends, edits
   and archives the wallet's cards; deleting a card is for its creator and the
   wallet owners.
+- A user gets a personal wallet at first login (migration 0002 created
+  those of the users before it). It is never shared, left nor deleted. A
+  shared wallet keeps at least one owner: owners promote and demote owners,
+  never the last one, who promotes a member before leaving.
+- Owners delete a shared wallet (after a confirmation page), and its last
+  member leaving deletes it. A wallet that holds cards can be neither
+  deleted nor left by its last member: `deletable` in `internal/wallet` is
+  the one function that decides, and gets the card check with the cards.
+- Invite links: a random token (`rand.Text`), stored as its SHA-256, valid
+  `wallet.InviteTTL`, single use, revocable by the owners, shown once to the
+  owner who creates it, and working only while that owner owns the wallet.
+  Joining requires to log in; a member who opens a link leaves it unused.
+  Logs name the route pattern, never the path of an invite.
+- A user who is not a member of a wallet gets 404 on all its routes, as for
+  a wallet that does not exist; a member gets 403 for the owners' actions.
 - Card kinds: gift card (balance = face value minus its transactions), voucher
   (single use, no balance), loyalty card (number and barcode only).
 - The discount is computed (`1 - price paid / face value`), never stored.

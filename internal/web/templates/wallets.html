@@ -1,0 +1,77 @@
+{{define "title"}}{{.L.T "wallets.page_title"}}{{end}}
+{{define "main"}}
+<section class="sharing">
+<div class="page-head">
+<h1 class="page-title">{{.L.T "wallets.title"}}</h1>
+<a class="round-button" href="/wallets/new" aria-label="{{.L.T "wallets.new.title"}}" title="{{.L.T "wallets.new.title"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+</div>
+<p class="lead">{{.L.T "wallets.lead"}}</p>
+{{with .Data.Error}}<p class="alert" role="alert">{{$.L.T .}}</p>{{end}}
+{{range .Data.Wallets}}{{$wallet := .}}
+{{if .Personal}}
+<div class="wallet-row">
+{{range .Members}}{{if .You}}<span class="avatar avatar-lg {{.Avatar.Class}}" aria-hidden="true">{{.Avatar.Initials}}</span>{{end}}{{end}}
+<div class="wallet-row-text">
+<h2 class="wallet-name">{{$.L.T "wallets.personal"}}</h2>
+<p class="wallet-meta">{{$.L.T "wallets.personal.meta"}}</p>
+</div>
+</div>
+{{else if .Open}}
+<section class="wallet-open" aria-labelledby="wallet-{{.ID}}">
+<div>
+<h2 class="wallet-open-name" id="wallet-{{.ID}}">{{.Name}}</h2>
+<p class="wallet-meta">{{$.L.N "wallets.members" (len .Members)}}</p>
+</div>
+<ul class="members">
+{{range .Members}}<li class="member">
+<span class="avatar {{.Avatar.Class}}" aria-hidden="true">{{.Avatar.Initials}}</span>
+<span class="member-name">{{if .You}}{{$.L.T "wallets.you" .Display}}{{else}}{{.Display}}{{end}}</span>
+<span class="member-role">{{if .IsOwner}}{{$.L.T "wallets.role.owner"}}{{else}}{{$.L.T "wallets.role.member"}}{{end}}</span>
+{{if and $wallet.IsOwner (or (not .You) (gt $wallet.Owners 1))}}<div class="member-actions">
+{{if not .IsOwner}}<form method="post" action="/wallets/{{$wallet.ID}}/members/{{.UserID}}/promote"><button class="button-on-ink" type="submit" aria-label="{{$.L.T "wallets.promote.label" .Display}}">{{$.L.T "wallets.promote"}}</button></form>
+{{else if gt $wallet.Owners 1}}<form method="post" action="/wallets/{{$wallet.ID}}/members/{{.UserID}}/demote"><button class="button-on-ink" type="submit" aria-label="{{$.L.T "wallets.demote.label" .Display}}">{{$.L.T "wallets.demote"}}</button></form>
+{{end}}{{if not .You}}<form method="post" action="/wallets/{{$wallet.ID}}/members/{{.UserID}}/remove"><button class="button-on-ink" type="submit" aria-label="{{$.L.T "wallets.remove.label" .Display}}">{{$.L.T "wallets.remove"}}</button></form>
+{{end}}</div>{{end}}
+</li>
+{{end}}</ul>
+{{if .IsOwner}}
+{{with $.Data.InviteURL}}<div class="invite-new" role="status">
+<label class="invite-new-label" for="invite-url">{{$.L.T "wallets.invite.created"}}</label>
+<input class="invite-url code" id="invite-url" type="text" readonly value="{{.}}">
+<button class="button-on-ink" type="button" data-copy="invite-url" data-copied="{{$.L.T "wallets.invite.copied"}}" hidden>{{$.L.T "wallets.invite.copy"}}</button>
+<p class="wallet-note">{{$.L.T "wallets.invite.once"}}</p>
+</div>{{end}}
+<form method="post" action="/wallets/{{.ID}}/invites">
+<button class="button-lime" type="submit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>{{$.L.T "wallets.invite"}}</button>
+</form>
+<p class="wallet-note">{{$.L.N "wallets.invite.note" $.Data.InviteDays}}</p>
+{{with .Invites}}<h3 class="invites-title">{{$.L.T "wallets.invites.title"}}</h3>
+<ul class="invites">
+{{range .}}<li class="invite">
+<span>{{$.L.T "wallets.invites.item" .By ($.L.Date (local .ExpiresAt))}}</span>
+<form method="post" action="/wallets/{{$wallet.ID}}/invites/{{.ID}}/revoke"><button class="button-on-ink" type="submit">{{$.L.T "wallets.invites.revoke"}}</button></form>
+</li>
+{{end}}</ul>{{end}}
+{{end}}
+<div class="wallet-links">
+<a class="leave-link" href="/wallets/{{.ID}}/leave">{{$.L.T "wallets.leave"}}</a>
+{{if .IsOwner}}<a class="leave-link" href="/wallets/{{.ID}}/delete">{{$.L.T "wallets.delete"}}</a>{{end}}
+</div>
+</section>
+{{else}}
+<a class="wallet-row" href="/wallets/{{.ID}}">
+<span class="avatar-stack" aria-hidden="true">{{range .Stack}}<span class="avatar {{.Class}}">{{.Initials}}</span>{{end}}{{if .More}}<span class="avatar avatar-more">+{{.More}}</span>{{end}}</span>
+<span class="wallet-row-text">
+<span class="wallet-name">{{.Name}}</span>
+<span class="wallet-meta">{{$.L.N "wallets.members" (len .Members)}}{{if .IsOwner}} · {{$.L.T "wallets.role.owner"}}{{end}}</span>
+</span>
+<svg class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+</a>
+{{end}}
+{{end}}
+{{if le (len .Data.Wallets) 1}}<div class="empty-stack">
+<p class="empty-text">{{.L.T "wallets.empty"}}</p>
+<a class="button" href="/wallets/new">{{.L.T "wallets.create"}}</a>
+</div>{{end}}
+</section>
+{{end}}

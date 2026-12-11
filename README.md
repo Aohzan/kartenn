@@ -33,6 +33,7 @@ one is invalid or a required one is missing.
 | `KARTENN_DATA_DIR` | `data` (`/data` in the image) | SQLite database and attachments |
 | `KARTENN_BASE_URL` | `http://localhost:<port>` | Public URL of the instance, `http` or `https`, at the root of its host |
 | `KARTENN_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `KARTENN_TIMEZONE` | `Europe/Paris` | IANA time zone of the dates shown, such as `America/Montreal` or `UTC` |
 | `KARTENN_OIDC_ISSUER` | required | Issuer URL of the OpenID Connect provider, `https` (`http` only on localhost) |
 | `KARTENN_OIDC_CLIENT_ID` | required | Client registered at the provider |
 | `KARTENN_OIDC_CLIENT_SECRET` | required | Its secret, sent with HTTP Basic (`client_secret_basic`) |

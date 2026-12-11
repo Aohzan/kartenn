@@ -48,6 +48,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v, want INFO", cfg.LogLevel)
 	}
+	if cfg.TimeZone.String() != "Europe/Paris" {
+		t.Errorf("TimeZone = %v, want Europe/Paris", cfg.TimeZone)
+	}
 	want := OIDC{Issuer: "https://auth.example.org", ClientID: "kartenn", ClientSecret: "s3cr3t-value"}
 	if cfg.OIDC != want {
 		t.Errorf("OIDC = %+v, want %+v", cfg.OIDC, want)
@@ -109,11 +112,13 @@ func TestLoadValues(t *testing.T) {
 		"KARTENN_DATA_DIR":  "/data",
 		"KARTENN_BASE_URL":  "https://cartes.example.org/",
 		"KARTENN_LOG_LEVEL": "DEBUG",
+		"KARTENN_TIMEZONE":  "America/Montreal",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Addr != "127.0.0.1:9000" || cfg.DataDir != "/data" || cfg.LogLevel != slog.LevelDebug {
+	if cfg.Addr != "127.0.0.1:9000" || cfg.DataDir != "/data" || cfg.LogLevel != slog.LevelDebug ||
+		cfg.TimeZone.String() != "America/Montreal" {
 		t.Errorf("cfg = %+v", cfg)
 	}
 	if got := cfg.BaseURL.String(); got != "https://cartes.example.org" {
@@ -144,6 +149,9 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"base URL with fragment":    {"KARTENN_BASE_URL": "https://example.org/#top"},
 		"base URL with user":        {"KARTENN_BASE_URL": urlWithPassword},
 		"unknown log level":         {"KARTENN_LOG_LEVEL": "verbose"},
+		"unknown time zone":         {"KARTENN_TIMEZONE": "Europe/Atlantis"},
+		"host time zone":            {"KARTENN_TIMEZONE": "Local"},
+		"time zone path":            {"KARTENN_TIMEZONE": "../../etc/passwd"},
 		"no issuer":                 {"KARTENN_OIDC_ISSUER": ""},
 		"relative issuer":           {"KARTENN_OIDC_ISSUER": "auth.example.org"},
 		"remote http issuer":        {"KARTENN_OIDC_ISSUER": "http://auth.example.org"},
@@ -173,6 +181,7 @@ func TestLoadReportsEveryError(t *testing.T) {
 		"KARTENN_ADDR":            "nope",
 		"KARTENN_BASE_URL":        urlWithPassword,
 		"KARTENN_LOG_LEVEL":       "loud",
+		"KARTENN_TIMEZONE":        "Mars/Olympus",
 		"KARTENN_OIDC_ISSUER":     urlWithPassword,
 		"KARTENN_OIDC_CLIENT_ID":  "",
 		"KARTENN_OIDC_LOGOUT_URL": "http://auth.example.org/logout",
@@ -180,7 +189,7 @@ func TestLoadReportsEveryError(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, name := range []string{"KARTENN_ADDR", "KARTENN_BASE_URL", "KARTENN_LOG_LEVEL", "KARTENN_OIDC_ISSUER", "KARTENN_OIDC_CLIENT_ID", "KARTENN_OIDC_LOGOUT_URL"} {
+	for _, name := range []string{"KARTENN_ADDR", "KARTENN_BASE_URL", "KARTENN_LOG_LEVEL", "KARTENN_TIMEZONE", "KARTENN_OIDC_ISSUER", "KARTENN_OIDC_CLIENT_ID", "KARTENN_OIDC_LOGOUT_URL"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not name %s", err, name)
 		}

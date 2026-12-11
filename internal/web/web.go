@@ -20,6 +20,7 @@ import (
 
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/wallet"
 )
 
 //go:embed templates static
@@ -30,7 +31,7 @@ type Pinger interface {
 	PingContext(ctx context.Context) error
 }
 
-// Options configure the Server. I18n, Users and OIDC are required.
+// Options configure the Server. I18n, Users, Wallets and OIDC are required.
 type Options struct {
 	Version string
 	BaseURL *url.URL
@@ -39,8 +40,12 @@ type Options struct {
 	DB Pinger
 	// Users keeps the users and their sessions.
 	Users *auth.Store
+	// Wallets keeps the wallets and their members.
+	Wallets *wallet.Store
 	// OIDC logs the users in.
 	OIDC *auth.OIDC
+	// TimeZone is the time zone of the dates shown, UTC when nil.
+	TimeZone *time.Location
 }
 
 // Server holds the parsed templates and the static files.
@@ -57,6 +62,8 @@ type pageData struct {
 	Version string
 	// User is the logged in user, nil on public pages.
 	User *auth.User
+	// Page is the name of the page's template, for the navigation.
+	Page string
 	// Data is the page's own content.
 	Data any
 }
@@ -77,18 +84,26 @@ var errorPages = map[int]errorPage{
 
 // New parses the embedded templates and indexes the static files.
 func New(opts Options) (*Server, error) {
-	if opts.I18n == nil || opts.Users == nil || opts.OIDC == nil {
-		return nil, errors.New("web: the i18n bundle, the user store and the OIDC client are required")
+	if opts.I18n == nil || opts.Users == nil || opts.Wallets == nil || opts.OIDC == nil {
+		return nil, errors.New("web: the i18n bundle, the user and wallet stores and the OIDC client are required")
 	}
 	static, err := fs.Sub(embedded, "static")
 	if err != nil {
 		return nil, err
 	}
+	if opts.TimeZone == nil {
+		opts.TimeZone = time.UTC
+	}
 	s := &Server{opts: opts}
 	if s.assets, err = newAssets(static); err != nil {
 		return nil, err
 	}
-	if s.pages, err = parsePages(embedded, template.FuncMap{"asset": s.assets.url}); err != nil {
+	funcs := template.FuncMap{
+		"asset": s.assets.url,
+		// local moves a time to the instance's time zone: {{.L.Date (local .T)}}.
+		"local": func(t time.Time) time.Time { return t.In(s.opts.TimeZone) },
+	}
+	if s.pages, err = parsePages(embedded, funcs); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -133,6 +148,21 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /auth/callback", s.callback)
 	mux.HandleFunc("POST /auth/logout", s.logout)
 	mux.HandleFunc("GET /{$}", s.requireUser(s.home))
+	mux.HandleFunc("GET /wallets", s.requireUser(s.wallets))
+	mux.HandleFunc("POST /wallets", s.requireUser(s.createWallet))
+	mux.HandleFunc("GET /wallets/new", s.requireUser(s.newWallet))
+	mux.HandleFunc("GET /wallets/{id}", s.requireUser(s.wallet))
+	mux.HandleFunc("GET /wallets/{id}/leave", s.requireUser(s.confirmLeave))
+	mux.HandleFunc("POST /wallets/{id}/leave", s.requireUser(s.leaveWallet))
+	mux.HandleFunc("GET /wallets/{id}/delete", s.requireUser(s.confirmDelete))
+	mux.HandleFunc("POST /wallets/{id}/delete", s.requireUser(s.deleteWallet))
+	mux.HandleFunc("POST /wallets/{id}/invites", s.requireUser(s.createInvite))
+	mux.HandleFunc("POST /wallets/{id}/invites/{invite}/revoke", s.requireUser(s.revokeInvite))
+	mux.HandleFunc("POST /wallets/{id}/members/{member}/promote", s.requireUser(s.promoteMember))
+	mux.HandleFunc("POST /wallets/{id}/members/{member}/demote", s.requireUser(s.demoteMember))
+	mux.HandleFunc("POST /wallets/{id}/members/{member}/remove", s.requireUser(s.removeMember))
+	mux.HandleFunc("GET /invites/{token}", s.requireUser(s.invite))
+	mux.HandleFunc("POST /invites/{token}", s.requireUser(s.joinWallet))
 
 	// CSRF: browsers tell cross-site requests apart with Sec-Fetch-Site (or
 	// Origin), so forms need no token; the session cookie is SameSite=Lax too.
@@ -194,6 +224,11 @@ func (s *Server) renderError(w http.ResponseWriter, r *http.Request, status int)
 	if !ok {
 		page = errorPages[http.StatusNotFound]
 	}
+	s.renderErrorPage(w, r, page)
+}
+
+// renderErrorPage renders the error page with its own status and texts.
+func (s *Server) renderErrorPage(w http.ResponseWriter, r *http.Request, page errorPage) {
 	s.render(w, r, page.Status, "error", page)
 }
 
@@ -213,10 +248,6 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, "ok\n")
 }
 
-func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, "home", nil)
-}
-
 // locale picks the language of the request: the user's own setting, then
 // the browser's.
 func (s *Server) locale(r *http.Request) *i18n.Locale {
@@ -232,11 +263,11 @@ func (s *Server) locale(r *http.Request) *i18n.Locale {
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, data any) {
 	l := s.locale(r)
 	user := userFrom(r.Context())
-	buf, err := s.execute(page, pageData{L: l, Version: s.opts.Version, User: user, Data: data})
+	buf, err := s.execute(page, pageData{L: l, Version: s.opts.Version, User: user, Page: page, Data: data})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "render", "page", page, "error", err)
 		status = http.StatusInternalServerError
-		if buf, err = s.execute("error", pageData{L: l, Version: s.opts.Version, User: user, Data: errorPages[status]}); err != nil {
+		if buf, err = s.execute("error", pageData{L: l, Version: s.opts.Version, User: user, Page: "error", Data: errorPages[status]}); err != nil {
 			slog.ErrorContext(r.Context(), "render", "page", "error", "error", err)
 			http.Error(w, http.StatusText(status), status)
 			return
