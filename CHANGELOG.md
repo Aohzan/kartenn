@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0](https://github.com/Aohzan/kartenn/compare/v0.1.0...v0.2.0) (2026-12-11)
+
+### Features
+
+* log in with an OpenID Connect provider ([311dbfb](https://github.com/Aohzan/kartenn/commit/311dbfb139c2a5e4ef8370a6e3b267c27ba70f67))
+
 ## [0.1.0](https://github.com/Aohzan/kartenn/compare/v0.0.0...v0.1.0) (2026-12-11)
 
 ### Features
