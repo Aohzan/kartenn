@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/config"
 	"github.com/Aohzan/kartenn/internal/db"
 	"github.com/Aohzan/kartenn/internal/i18n"
@@ -79,7 +80,25 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	app, err := web.New(web.Options{Version: version, BaseURL: cfg.BaseURL, I18n: bundle, DB: database})
+	oidc, err := auth.NewOIDC(auth.OIDCConfig{
+		Issuer:       cfg.OIDC.Issuer,
+		ClientID:     cfg.OIDC.ClientID,
+		ClientSecret: cfg.OIDC.ClientSecret,
+		RedirectURL:  cfg.BaseURL.JoinPath("/auth/callback").String(),
+		// Only used when the provider announces an end_session_endpoint.
+		PostLogoutRedirectURL: cfg.BaseURL.JoinPath("/login").String(),
+	})
+	if err != nil {
+		return err
+	}
+	app, err := web.New(web.Options{
+		Version: version,
+		BaseURL: cfg.BaseURL,
+		I18n:    bundle,
+		DB:      database,
+		Users:   auth.NewStore(database, nil),
+		OIDC:    oidc,
+	})
 	if err != nil {
 		return err
 	}

@@ -17,6 +17,15 @@ import (
 
 func noEnv(string) string { return "" }
 
+// minimalEnv sets only the required variables; nothing calls the issuer.
+func minimalEnv(key string) string {
+	return map[string]string{
+		"KARTENN_OIDC_ISSUER":        "https://auth.example.org",
+		"KARTENN_OIDC_CLIENT_ID":     "kartenn",
+		"KARTENN_OIDC_CLIENT_SECRET": "secret",
+	}[key]
+}
+
 func TestHealthcheck(t *testing.T) {
 	healthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/healthz" {
@@ -60,17 +69,19 @@ func TestRunRejectsAnInvalidConfiguration(t *testing.T) {
 		if key == "KARTENN_ADDR" {
 			return "no-port"
 		}
-		return ""
+		return minimalEnv(key)
 	}
 	for _, cmd := range []string{"serve", "healthcheck"} {
-		if err := run([]string{cmd}, &bytes.Buffer{}, badAddr); err == nil {
-			t.Errorf("%s: want an error", cmd)
+		for name, getenv := range map[string]func(string) string{"bad address": badAddr, "no OIDC": noEnv} {
+			if err := run([]string{cmd}, &bytes.Buffer{}, getenv); err == nil {
+				t.Errorf("%s with %s: want an error", cmd, name)
+			}
 		}
 	}
 }
 
 func TestServeStartsAndStopsOnCancel(t *testing.T) {
-	cfg, err := config.Load(noEnv)
+	cfg, err := config.Load(minimalEnv)
 	if err != nil {
 		t.Fatal(err)
 	}

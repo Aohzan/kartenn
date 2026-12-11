@@ -25,6 +25,23 @@ type Config struct {
 	BaseURL *url.URL
 	// LogLevel is debug, info, warn or error (KARTENN_LOG_LEVEL, default info).
 	LogLevel slog.Level
+	// OIDC is the OpenID Connect provider users log in with.
+	OIDC OIDC
+}
+
+// OIDC is the OpenID Connect client registration of the instance. Every
+// field is required: OIDC is the only way to log in until passkeys come.
+type OIDC struct {
+	// Issuer is the provider's issuer URL (KARTENN_OIDC_ISSUER), where
+	// /.well-known/openid-configuration is found. https, or http on a
+	// loopback host for local development.
+	Issuer string
+	// ClientID is the client registered at the provider
+	// (KARTENN_OIDC_CLIENT_ID).
+	ClientID string
+	// ClientSecret authenticates the client to the token endpoint with HTTP
+	// Basic, client_secret_basic (KARTENN_OIDC_CLIENT_SECRET).
+	ClientSecret string
 }
 
 // Load reads the configuration through getenv (os.Getenv outside tests) and
@@ -60,6 +77,24 @@ func Load(getenv func(string) string) (Config, error) {
 
 	if cfg.LogLevel, err = parseLogLevel(getenv("KARTENN_LOG_LEVEL")); err != nil {
 		errs = append(errs, fmt.Errorf("KARTENN_LOG_LEVEL: %w", err))
+	}
+
+	cfg.OIDC = OIDC{
+		Issuer:       getenv("KARTENN_OIDC_ISSUER"),
+		ClientID:     getenv("KARTENN_OIDC_CLIENT_ID"),
+		ClientSecret: getenv("KARTENN_OIDC_CLIENT_SECRET"),
+	}
+	switch err := parseIssuer(cfg.OIDC.Issuer); {
+	case cfg.OIDC.Issuer == "":
+		errs = append(errs, errors.New("KARTENN_OIDC_ISSUER is required"))
+	case err != nil:
+		errs = append(errs, fmt.Errorf("KARTENN_OIDC_ISSUER: %w", err))
+	}
+	if cfg.OIDC.ClientID == "" {
+		errs = append(errs, errors.New("KARTENN_OIDC_CLIENT_ID is required"))
+	}
+	if cfg.OIDC.ClientSecret == "" {
+		errs = append(errs, errors.New("KARTENN_OIDC_CLIENT_SECRET is required"))
 	}
 
 	if err := errors.Join(errs...); err != nil {
@@ -101,6 +136,37 @@ func parseBaseURL(raw string) (*url.URL, error) {
 	}
 	u.Path = ""
 	return u, nil
+}
+
+// parseIssuer accepts an absolute https URL without credentials, query nor
+// fragment, or an http one on a loopback host (a local test provider). The
+// issuer is kept as written: the provider must announce the same string.
+func parseIssuer(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return errors.New("not a valid URL")
+	}
+	shown := u.Redacted()
+	switch {
+	case u.Host == "":
+		return fmt.Errorf("%q: want an absolute URL", shown)
+	case u.User != nil, u.RawQuery != "", u.ForceQuery, u.Fragment != "":
+		return fmt.Errorf("%q: credentials, query and fragment are not allowed", shown)
+	case u.Scheme == "https":
+		return nil
+	case u.Scheme == "http" && isLoopback(u.Hostname()):
+		return nil
+	default:
+		return fmt.Errorf("%q: the scheme must be https (http only on localhost)", shown)
+	}
+}
+
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func parseLogLevel(raw string) (slog.Level, error) {

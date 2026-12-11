@@ -20,6 +20,12 @@
 <span class="brand-mark" aria-hidden="true"></span>
 <span class="brand-name">{{.L.T "app.name"}}</span>
 </a>
+{{with .User}}
+<form class="session" method="post" action="/auth/logout">
+<span class="session-user">{{.Name}}</span>
+<button class="button-ghost" type="submit">{{$.L.T "layout.logout"}}</button>
+</form>
+{{end}}
 </header>
 <main id="main" class="site-main">
 {{block "main" .}}{{end}}

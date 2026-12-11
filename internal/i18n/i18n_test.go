@@ -67,7 +67,7 @@ func TestT(t *testing.T) {
 	if got := l.T("no.such.key"); got != "no.such.key" {
 		t.Errorf("missing key = %q, want the key itself", got)
 	}
-	if !l.Has("home.title") || l.Has("no.such.key") {
+	if !l.Has("login.title") || l.Has("no.such.key") {
 		t.Error("Has")
 	}
 }

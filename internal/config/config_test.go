@@ -9,8 +9,22 @@ import (
 // urlWithPassword is a base URL with fake credentials, which Load rejects.
 const urlWithPassword = "https://me:secret@example.org" //nolint:gosec // G101: fake test credentials
 
+// oidcVars are the required OIDC settings, added to every env of the tests.
+var oidcVars = map[string]string{
+	"KARTENN_OIDC_ISSUER":        "https://auth.example.org",
+	"KARTENN_OIDC_CLIENT_ID":     "kartenn",
+	"KARTENN_OIDC_CLIENT_SECRET": "s3cr3t-value",
+}
+
+// env returns a getenv with vars on top of oidcVars; an empty value unsets
+// a variable.
 func env(vars map[string]string) func(string) string {
-	return func(key string) string { return vars[key] }
+	return func(key string) string {
+		if v, ok := vars[key]; ok {
+			return v
+		}
+		return oidcVars[key]
+	}
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -29,6 +43,28 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v, want INFO", cfg.LogLevel)
+	}
+	want := OIDC{Issuer: "https://auth.example.org", ClientID: "kartenn", ClientSecret: "s3cr3t-value"}
+	if cfg.OIDC != want {
+		t.Errorf("OIDC = %+v, want %+v", cfg.OIDC, want)
+	}
+}
+
+func TestLoadAcceptsLocalHTTPIssuers(t *testing.T) {
+	for _, issuer := range []string{
+		"http://localhost:5556/dex",
+		"http://127.0.0.1:5556",
+		"http://[::1]:5556/dex",
+		"https://auth.example.org/realms/home/",
+	} {
+		cfg, err := Load(env(map[string]string{"KARTENN_OIDC_ISSUER": issuer}))
+		if err != nil {
+			t.Errorf("%s: %v", issuer, err)
+			continue
+		}
+		if cfg.OIDC.Issuer != issuer {
+			t.Errorf("Issuer = %q, want %q unchanged", cfg.OIDC.Issuer, issuer)
+		}
 	}
 }
 
@@ -73,6 +109,14 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"base URL with fragment": {"KARTENN_BASE_URL": "https://example.org/#top"},
 		"base URL with user":     {"KARTENN_BASE_URL": urlWithPassword},
 		"unknown log level":      {"KARTENN_LOG_LEVEL": "verbose"},
+		"no issuer":              {"KARTENN_OIDC_ISSUER": ""},
+		"relative issuer":        {"KARTENN_OIDC_ISSUER": "auth.example.org"},
+		"remote http issuer":     {"KARTENN_OIDC_ISSUER": "http://auth.example.org"},
+		"issuer with query":      {"KARTENN_OIDC_ISSUER": "https://auth.example.org/?a=b"},
+		"issuer with user":       {"KARTENN_OIDC_ISSUER": urlWithPassword},
+		"other issuer scheme":    {"KARTENN_OIDC_ISSUER": "ftp://auth.example.org"},
+		"no client id":           {"KARTENN_OIDC_CLIENT_ID": ""},
+		"no client secret":       {"KARTENN_OIDC_CLIENT_SECRET": ""},
 	}
 	for name, vars := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -85,19 +129,21 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 
 func TestLoadReportsEveryError(t *testing.T) {
 	_, err := Load(env(map[string]string{
-		"KARTENN_ADDR":      "nope",
-		"KARTENN_BASE_URL":  urlWithPassword,
-		"KARTENN_LOG_LEVEL": "loud",
+		"KARTENN_ADDR":           "nope",
+		"KARTENN_BASE_URL":       urlWithPassword,
+		"KARTENN_LOG_LEVEL":      "loud",
+		"KARTENN_OIDC_ISSUER":    urlWithPassword,
+		"KARTENN_OIDC_CLIENT_ID": "",
 	}))
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, name := range []string{"KARTENN_ADDR", "KARTENN_BASE_URL", "KARTENN_LOG_LEVEL"} {
+	for _, name := range []string{"KARTENN_ADDR", "KARTENN_BASE_URL", "KARTENN_LOG_LEVEL", "KARTENN_OIDC_ISSUER", "KARTENN_OIDC_CLIENT_ID"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not name %s", err, name)
 		}
 	}
-	if strings.Contains(err.Error(), "secret") {
+	if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), oidcVars["KARTENN_OIDC_CLIENT_SECRET"]) {
 		t.Error("the error must not print credentials")
 	}
 }
