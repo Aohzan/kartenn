@@ -24,6 +24,16 @@ updates:
       prefix: fix
       include: scope
 
+  # Dex of local development: no release needed.
+  - package-ecosystem: docker-compose
+    directory: /dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

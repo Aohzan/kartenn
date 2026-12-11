@@ -30,6 +30,7 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/auth/` | OIDC login (`oidc.go`: discovery on first use, PKCE, state, nonce) and the users and sessions in the database (`store.go`); `authtest/` serves a fake provider for the tests |
 | `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French |
 | `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons) |
+| `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
 | `.github/workflows/image.yml` | Image build, called by the CI; publishes `ghcr.io/aohzan/kartenn` for a release |
@@ -126,9 +127,10 @@ Tools come from `mise.toml` (no version younger than 7 days).
   commit-msg).
 - `mise run lint`: prek (pre-commit-hooks, codespell, yamllint, markdownlint,
   zizmor, committed, golangci-lint, Go tests).
-- `mise run test`: `go test -race ./...`. `mise run dev`: local server.
-  `mise run image`: local image (`mise.local.toml` sets `DOCKER_HOST` for
-  Podman).
+- `mise run test`: `go test -race ./...`. `mise run dev`: local server on
+  <http://localhost:8080>, after `mise run oidc` has started Dex
+  (`mise run oidc:stop` stops it). `mise run image`: local image
+  (`mise.local.toml` sets `DOCKER_HOST` for Podman, also for Dex).
 
 ## Releases
 
