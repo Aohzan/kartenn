@@ -15,7 +15,8 @@ FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/kartenn /usr/local/bin/kartenn
 # SQLite database and encrypted attachments.
 COPY --from=build --chown=65532:65532 /out/data /data
-ENV KARTENN_ADDR=:8080
+ENV KARTENN_ADDR=:8080 \
+    KARTENN_DATA_DIR=/data
 EXPOSE 8080
 VOLUME /data
 USER nonroot:nonroot

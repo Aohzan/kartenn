@@ -22,6 +22,18 @@ cartes cadeaux, bons et cartes de fidélité, et les partager avec son foyer.
 - MCP server, so that an AI assistant records cards from confirmation emails.
 - One small container: a Go binary and SQLite, card codes encrypted at rest.
 
+## Configuration
+
+Kartenn reads `KARTENN_*` environment variables and refuses to start when
+one is invalid.
+
+| Variable | Default | Content |
+| --- | --- | --- |
+| `KARTENN_ADDR` | `:8080` | Listen address, `host:port` |
+| `KARTENN_DATA_DIR` | `data` (`/data` in the image) | SQLite database and attachments |
+| `KARTENN_BASE_URL` | `http://localhost:<port>` | Public URL of the instance, `http` or `https`, at the root of its host |
+| `KARTENN_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+
 ## Development
 
 Tools are managed by [mise](https://mise.jdx.dev):

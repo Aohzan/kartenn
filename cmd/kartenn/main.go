@@ -16,41 +16,45 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/Aohzan/kartenn/internal/config"
 )
 
 // version is set at build time with -ldflags "-X main.version=<version>".
 var version = "dev"
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	if err := run(os.Args[1:], os.Stdout, os.Getenv); err != nil {
 		fmt.Fprintln(os.Stderr, "kartenn:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, stdout io.Writer) error {
+func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	cmd := "serve"
 	if len(args) > 0 {
 		cmd = args[0]
 	}
-	addr := os.Getenv("KARTENN_ADDR")
-	if addr == "" {
-		addr = ":8080"
-	}
-
-	switch cmd {
-	case "serve":
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		return serve(ctx, addr)
-	case "healthcheck":
-		return healthcheck(context.Background(), addr)
-	case "version":
+	if cmd == "version" {
 		_, err := fmt.Fprintln(stdout, version)
 		return err
-	default:
+	}
+	if cmd != "serve" && cmd != "healthcheck" {
 		return fmt.Errorf("unknown command %q (serve, healthcheck, version)", cmd)
 	}
+
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return err
+	}
+	if cmd == "healthcheck" {
+		return healthcheck(context.Background(), cfg.Addr)
+	}
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.LogLevel})))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return serve(ctx, cfg)
 }
 
 func newHandler() http.Handler {
@@ -62,17 +66,17 @@ func newHandler() http.Handler {
 	return mux
 }
 
-// serve listens on addr until ctx is done, then drains the open requests.
-func serve(ctx context.Context, addr string) error {
+// serve listens on cfg.Addr until ctx is done, then drains the open requests.
+func serve(ctx context.Context, cfg config.Config) error {
 	srv := &http.Server{
-		Addr:              addr,
+		Addr:              cfg.Addr,
 		Handler:           newHandler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	errc := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "addr", addr, "version", version)
+		slog.Info("listening", "addr", cfg.Addr, "base_url", cfg.BaseURL.String(), "version", version)
 		errc <- srv.ListenAndServe()
 	}()
 
