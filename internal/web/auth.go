@@ -33,7 +33,8 @@ type loginPage struct {
 	// Error is the catalog key of the message of a failed login.
 	Error string
 	// LoggedOut tells that the user just logged out of Kartenn only: the
-	// provider announces no end_session_endpoint.
+	// provider announces no end_session_endpoint and no
+	// KARTENN_OIDC_LOGOUT_URL is set.
 	LoggedOut bool
 }
 
@@ -270,7 +271,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	// else tell the user that it stays open there.
 	if end := s.opts.OIDC.LogoutURL(r.Context()); end != "" {
 		w.Header().Set("Cache-Control", "no-store")
-		http.Redirect(w, r, end, http.StatusSeeOther) //nolint:gosec // G710: from the discovery document
+		http.Redirect(w, r, end, http.StatusSeeOther) //nolint:gosec // G710: from the discovery document or the configuration
 		return
 	}
 	redirect(w, r, "/login?logged_out")

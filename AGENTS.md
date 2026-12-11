@@ -85,8 +85,10 @@ cards from confirmation emails. Status: early development, nothing released.
   use; its expiry moves at most once a day. Pages of a logged in user are
   sent `Cache-Control: no-store`.
 - Logout ends the Kartenn session, then the provider's through its
-  `end_session_endpoint` when discovery announces one; otherwise the login
-  page tells that the provider session stays open.
+  `end_session_endpoint` when discovery announces one, else through
+  `KARTENN_OIDC_LOGOUT_URL` when set (Authelia has no
+  `end_session_endpoint`); otherwise the login page tells that the provider
+  session stays open.
 - Pages behind login are wrapped in `requireUser`, which sends the others to
   `/login?next=<page>` (`safeNext` keeps local paths only).
 - CSRF: `http.CrossOriginProtection` refuses cross-site requests of every

@@ -30,7 +30,8 @@ type Config struct {
 }
 
 // OIDC is the OpenID Connect client registration of the instance. Every
-// field is required: OIDC is the only way to log in until passkeys come.
+// field but LogoutURL is required: OIDC is the only way to log in until
+// passkeys come.
 type OIDC struct {
 	// Issuer is the provider's issuer URL (KARTENN_OIDC_ISSUER), where
 	// /.well-known/openid-configuration is found. https, or http on a
@@ -42,6 +43,11 @@ type OIDC struct {
 	// ClientSecret authenticates the client to the token endpoint with HTTP
 	// Basic, client_secret_basic (KARTENN_OIDC_CLIENT_SECRET).
 	ClientSecret string
+	// LogoutURL is where logout sends the browser to end the session at the
+	// provider when its discovery announces no end_session_endpoint
+	// (KARTENN_OIDC_LOGOUT_URL, optional). https, or http on a loopback
+	// host.
+	LogoutURL string
 }
 
 // Load reads the configuration through getenv (os.Getenv outside tests) and
@@ -83,6 +89,7 @@ func Load(getenv func(string) string) (Config, error) {
 		Issuer:       getenv("KARTENN_OIDC_ISSUER"),
 		ClientID:     getenv("KARTENN_OIDC_CLIENT_ID"),
 		ClientSecret: getenv("KARTENN_OIDC_CLIENT_SECRET"),
+		LogoutURL:    getenv("KARTENN_OIDC_LOGOUT_URL"),
 	}
 	switch err := parseIssuer(cfg.OIDC.Issuer); {
 	case cfg.OIDC.Issuer == "":
@@ -95,6 +102,11 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if cfg.OIDC.ClientSecret == "" {
 		errs = append(errs, errors.New("KARTENN_OIDC_CLIENT_SECRET is required"))
+	}
+	if cfg.OIDC.LogoutURL != "" {
+		if err := parseLogoutURL(cfg.OIDC.LogoutURL); err != nil {
+			errs = append(errs, fmt.Errorf("KARTENN_OIDC_LOGOUT_URL: %w", err))
+		}
 	}
 
 	if err := errors.Join(errs...); err != nil {
@@ -152,6 +164,34 @@ func parseIssuer(raw string) error {
 		return fmt.Errorf("%q: want an absolute URL", shown)
 	case u.User != nil, u.RawQuery != "", u.ForceQuery, u.Fragment != "":
 		return fmt.Errorf("%q: credentials, query and fragment are not allowed", shown)
+	case u.Scheme == "https":
+		return nil
+	case u.Scheme == "http" && isLoopback(u.Hostname()):
+		return nil
+	default:
+		return fmt.Errorf("%q: the scheme must be https (http only on localhost)", shown)
+	}
+}
+
+// parseLogoutURL accepts an absolute https URL without credentials nor
+// fragment, or an http one on a loopback host. A query is allowed: it
+// usually tells the provider where to go back, such as Authelia's rd.
+func parseLogoutURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		// Only the cause: the *url.Error repeats the value, which may hold
+		// credentials.
+		if urlErr := (*url.Error)(nil); errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return fmt.Errorf("not a valid URL: %w", err)
+	}
+	shown := u.Redacted()
+	switch {
+	case u.Host == "":
+		return fmt.Errorf("%q: want an absolute URL", shown)
+	case u.User != nil, u.Fragment != "":
+		return fmt.Errorf("%q: credentials and fragment are not allowed", shown)
 	case u.Scheme == "https":
 		return nil
 	case u.Scheme == "http" && isLoopback(u.Hostname()):

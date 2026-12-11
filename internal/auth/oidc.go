@@ -42,8 +42,12 @@ type OIDCConfig struct {
 	// RedirectURL is <base URL>/auth/callback, registered at the provider.
 	RedirectURL string
 	// PostLogoutRedirectURL is where the provider sends the browser back
-	// after logging out (<base URL>/login); empty to never log out there.
+	// after logging out through its end_session_endpoint (<base URL>/login);
+	// empty to skip that endpoint, FallbackLogoutURL still applies.
 	PostLogoutRedirectURL string
+	// FallbackLogoutURL ends the session at a provider that announces no
+	// end_session_endpoint, such as Authelia's /logout; empty for none.
+	FallbackLogoutURL string
 	// HTTPClient calls the provider; nil means a client with a 10 s timeout.
 	HTTPClient *http.Client
 	// Now is the clock that checks the ID token expiry; nil means time.Now.
@@ -127,11 +131,21 @@ func (o *OIDC) discover(ctx context.Context) (*provider, error) {
 	return o.provider.Load(), nil
 }
 
-// LogoutURL returns the provider's end_session_endpoint, with the client id
-// and the post-logout redirection, to end the session at the provider too
-// (RP-initiated logout). It returns "" when the provider announces none,
-// cannot be reached, or PostLogoutRedirectURL is empty.
+// LogoutURL returns where to send the browser to end the session at the
+// provider too: its end_session_endpoint when available, else
+// FallbackLogoutURL, "" when there is neither.
 func (o *OIDC) LogoutURL(ctx context.Context) string {
+	if end := o.endSessionURL(ctx); end != "" {
+		return end
+	}
+	return o.cfg.FallbackLogoutURL
+}
+
+// endSessionURL returns the provider's end_session_endpoint, with the client
+// id and the post-logout redirection (RP-initiated logout). It returns ""
+// when the provider announces none, cannot be reached, or
+// PostLogoutRedirectURL is empty.
+func (o *OIDC) endSessionURL(ctx context.Context) string {
 	if o.cfg.PostLogoutRedirectURL == "" {
 		return ""
 	}
