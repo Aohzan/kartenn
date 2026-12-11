@@ -20,6 +20,8 @@ import (
 
 	"github.com/Aohzan/kartenn/internal/config"
 	"github.com/Aohzan/kartenn/internal/db"
+	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/web"
 )
 
 // version is set at build time with -ldflags "-X main.version=<version>".
@@ -59,15 +61,6 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	return serve(ctx, cfg)
 }
 
-func newHandler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = io.WriteString(w, "ok\n")
-	})
-	return mux
-}
-
 // serve opens and migrates the database, then listens on cfg.Addr until ctx
 // is done, and drains the open requests.
 func serve(ctx context.Context, cfg config.Config) (err error) {
@@ -82,11 +75,24 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 	if err := db.Migrate(ctx, database); err != nil {
 		return err
 	}
+	bundle, err := i18n.Load()
+	if err != nil {
+		return err
+	}
+	app, err := web.New(web.Options{Version: version, BaseURL: cfg.BaseURL, I18n: bundle, DB: database})
+	if err != nil {
+		return err
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           newHandler(),
+		Handler:           app.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       time.Minute,
+		// Room for attachment downloads on a slow mobile network; a handler
+		// that needs more extends its own deadline (http.ResponseController).
+		WriteTimeout: 2 * time.Minute,
+		IdleTimeout:  2 * time.Minute,
 	}
 
 	errc := make(chan error, 1)

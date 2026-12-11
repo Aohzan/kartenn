@@ -17,29 +17,12 @@ import (
 
 func noEnv(string) string { return "" }
 
-func TestHealthz(t *testing.T) {
-	rec := httptest.NewRecorder()
-	newHandler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil))
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-	if body := rec.Body.String(); body != "ok\n" {
-		t.Fatalf("body = %q, want %q", body, "ok\n")
-	}
-}
-
-func TestHealthzRejectsOtherMethods(t *testing.T) {
-	rec := httptest.NewRecorder()
-	newHandler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/healthz", nil))
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
-	}
-}
-
 func TestHealthcheck(t *testing.T) {
-	healthy := httptest.NewServer(newHandler())
+	healthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			http.NotFound(w, r)
+		}
+	}))
 	defer healthy.Close()
 	if err := healthcheck(context.Background(), healthy.Listener.Addr().String()); err != nil {
 		t.Fatalf("healthy server: %v", err)

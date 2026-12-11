@@ -1,0 +1,27 @@
+{{define "title"}}{{.L.T "home.page_title"}}{{end}}
+{{define "main"}}
+<section class="hero">
+<div class="hero-text">
+<h1 class="display">{{.L.T "home.title"}}</h1>
+<p class="lead">{{.L.T "home.lead"}}</p>
+<p class="status"><span class="status-dot" aria-hidden="true"></span>{{.L.T "home.status"}}</p>
+</div>
+<div class="card-fan" aria-hidden="true">
+<div class="fan-card fan-card-back"></div>
+<div class="fan-card fan-card-middle"></div>
+<div class="fan-card fan-card-front">
+<span class="amount">{{.L.T "home.sample.amount"}}</span>
+<span class="fan-kind">{{.L.T "home.sample.kind"}}</span>
+</div>
+<span class="fan-chip">{{.L.T "home.sample.discount"}}</span>
+</div>
+</section>
+<section class="features" aria-labelledby="features-title">
+<h2 id="features-title" class="section-title">{{.L.T "home.features.title"}}</h2>
+<ul class="feature-list">
+<li class="feature">{{.L.T "home.features.cards"}}</li>
+<li class="feature">{{.L.T "home.features.wallets"}}</li>
+<li class="feature">{{.L.T "home.features.checkout"}}</li>
+</ul>
+</section>
+{{end}}

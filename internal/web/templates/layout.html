@@ -1,0 +1,30 @@
+{{define "layout" -}}
+<!doctype html>
+<html lang="{{.L.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{block "title" .}}{{.L.T "app.name"}}{{end}}</title>
+<meta name="description" content="{{.L.T "meta.description"}}">
+<meta name="theme-color" content="#f3efe8">
+<meta name="color-scheme" content="light">
+<link rel="preload" href="{{asset "fonts/geist.woff2"}}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{asset "fonts/bricolage-grotesque.woff2"}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{asset "css/app.css"}}">
+<link rel="icon" href="{{asset "icons/favicon.svg"}}" type="image/svg+xml">
+</head>
+<body>
+<a class="skip-link" href="#main">{{.L.T "layout.skip"}}</a>
+<header class="site-header">
+<a class="brand" href="/" aria-label="{{.L.T "layout.home"}}">
+<span class="brand-mark" aria-hidden="true"></span>
+<span class="brand-name">{{.L.T "app.name"}}</span>
+</a>
+</header>
+<main id="main" class="site-main">
+{{block "main" .}}{{end}}
+</main>
+<footer class="site-footer">{{.L.T "layout.version" .Version}}</footer>
+</body>
+</html>
+{{end}}
