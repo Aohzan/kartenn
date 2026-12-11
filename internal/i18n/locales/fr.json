@@ -1,0 +1,17 @@
+{
+  "app.name": "Kartenn",
+  "meta.description": "Cartes cadeaux, bons et cartes de fidélité, partagés avec votre foyer.",
+  "layout.skip": "Aller au contenu",
+  "layout.home": "Kartenn, accueil",
+  "layout.version": "Version %s",
+  "home.title": "Vos cartes cadeaux, toujours sous la main.",
+  "home.lead": "Soldes, codes et dates d’expiration, partagés avec votre foyer et lisibles même sans réseau en caisse.",
+  "home.status": "En construction : la connexion arrive bientôt.",
+  "home.sample.amount": "32,40 €",
+  "home.sample.kind": "Carte cadeau",
+  "home.sample.discount": "−8 %",
+  "home.features.title": "Au programme",
+  "home.features.cards": "Cartes cadeaux, bons et cartes de fidélité, avec leur solde et leurs dépenses.",
+  "home.features.wallets": "Des portefeuilles partagés avec votre foyer.",
+  "home.features.checkout": "Le code-barres en plein écran à la caisse, même hors ligne."
+}

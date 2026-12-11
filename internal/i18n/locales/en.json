@@ -1,0 +1,17 @@
+{
+  "app.name": "Kartenn",
+  "meta.description": "Gift cards, vouchers and loyalty cards, shared with your household.",
+  "layout.skip": "Skip to content",
+  "layout.home": "Kartenn, home",
+  "layout.version": "Version %s",
+  "home.title": "Your gift cards, always at hand.",
+  "home.lead": "Balances, codes and expiry dates, shared with your household and readable at the checkout even offline.",
+  "home.status": "Under construction: login is coming soon.",
+  "home.sample.amount": "€32.40",
+  "home.sample.kind": "Gift card",
+  "home.sample.discount": "−8%",
+  "home.features.title": "Coming up",
+  "home.features.cards": "Gift cards, vouchers and loyalty cards, with their balance and spending.",
+  "home.features.wallets": "Wallets shared with your household.",
+  "home.features.checkout": "The barcode full screen at the checkout, even offline."
+}
