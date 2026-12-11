@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0](https://github.com/Aohzan/kartenn/compare/v0.2.0...v0.3.0) (2026-12-11)
+
+### Features
+
+* end the provider session at KARTENN_OIDC_LOGOUT_URL ([19243c7](https://github.com/Aohzan/kartenn/commit/19243c7ebe1d2b421c051cb64ac960b0efe151f9))
+
 ## [0.2.0](https://github.com/Aohzan/kartenn/compare/v0.1.0...v0.2.0) (2026-12-11)
 
 ### Features
