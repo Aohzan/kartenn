@@ -26,9 +26,21 @@ cards from confirmation emails. Status: early development, nothing released.
 | --- | --- |
 | `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `version` |
 | `internal/config/` | `KARTENN_*` environment variables, validated at startup |
+| `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql` |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
 | `.github/workflows/image.yml` | Image build, called by the CI; publishes `ghcr.io/aohzan/kartenn` for a release |
+
+## Database
+
+- A schema change is a new migration file, never an edit of an applied one:
+  `Migrate` applies the missing versions at startup, each in a transaction,
+  and refuses a database newer than the binary.
+- Keep the SQL of the Go code portable to PostgreSQL (no SQLite-only
+  functions or `INSERT OR ...`); only the migrations are per database.
+  Placeholders are numbered, `$1, $2...` (never `?`): the SQLite driver
+  binds them by position, as pgx does.
+- Times are stored in UTC in `TIMESTAMP` columns and scan into `time.Time`.
 
 ## Domain rules
 
