@@ -7,7 +7,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Aohzan/kartenn/internal/config"
 )
+
+func noEnv(string) string { return "" }
 
 func TestHealthz(t *testing.T) {
 	rec := httptest.NewRecorder()
@@ -52,22 +56,41 @@ func TestHealthcheck(t *testing.T) {
 
 func TestRunVersionAndUnknownCommand(t *testing.T) {
 	var out bytes.Buffer
-	if err := run([]string{"version"}, &out); err != nil {
+	if err := run([]string{"version"}, &out, noEnv); err != nil {
 		t.Fatalf("version: %v", err)
 	}
 	if got := strings.TrimSpace(out.String()); got != version {
 		t.Fatalf("version printed %q, want %q", got, version)
 	}
 
-	if err := run([]string{"nope"}, &out); err == nil {
+	if err := run([]string{"nope"}, &out, noEnv); err == nil {
 		t.Fatal("unknown command: want an error")
+	}
+}
+
+func TestRunRejectsAnInvalidConfiguration(t *testing.T) {
+	badAddr := func(key string) string {
+		if key == "KARTENN_ADDR" {
+			return "no-port"
+		}
+		return ""
+	}
+	for _, cmd := range []string{"serve", "healthcheck"} {
+		if err := run([]string{cmd}, &bytes.Buffer{}, badAddr); err == nil {
+			t.Errorf("%s: want an error", cmd)
+		}
 	}
 }
 
 func TestServeStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, "127.0.0.1:0") }()
+	cfg, err := config.Load(noEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Addr = "127.0.0.1:0"
+	go func() { done <- serve(ctx, cfg) }()
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatalf("serve: %v", err)

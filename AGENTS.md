@@ -25,6 +25,7 @@ cards from confirmation emails. Status: early development, nothing released.
 | Path | Content |
 | --- | --- |
 | `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `version` |
+| `internal/config/` | `KARTENN_*` environment variables, validated at startup |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
 | `.github/workflows/image.yml` | Image build, called by the CI; publishes `ghcr.io/aohzan/kartenn` for a release |
@@ -60,8 +61,9 @@ cards from confirmation emails. Status: early development, nothing released.
   Bricolage Grotesque for amounts and titles, Geist for text, Geist Mono for
   numbers and PINs. The mockup is the claude.ai design canvas
   <https://claude.ai/artifact/6CeE9xj13h6bwUWiRLhtVE> (page "Maquette C").
-- Configuration comes from `KARTENN_*` environment variables
-  (`KARTENN_ADDR`, default `:8080`).
+- Configuration comes from `KARTENN_*` environment variables only, read and
+  validated by `internal/config` (every error reported at once); a new
+  variable also goes in the README table.
 
 ## Commands
 
