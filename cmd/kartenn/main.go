@@ -14,10 +14,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/Aohzan/kartenn/internal/config"
+	"github.com/Aohzan/kartenn/internal/db"
 )
 
 // version is set at build time with -ldflags "-X main.version=<version>".
@@ -66,8 +68,21 @@ func newHandler() http.Handler {
 	return mux
 }
 
-// serve listens on cfg.Addr until ctx is done, then drains the open requests.
-func serve(ctx context.Context, cfg config.Config) error {
+// serve opens and migrates the database, then listens on cfg.Addr until ctx
+// is done, and drains the open requests.
+func serve(ctx context.Context, cfg config.Config) (err error) {
+	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
+		return fmt.Errorf("data folder: %w", err)
+	}
+	database, err := db.Open(ctx, filepath.Join(cfg.DataDir, "kartenn.db"))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, database.Close()) }()
+	if err := db.Migrate(ctx, database); err != nil {
+		return err
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           newHandler(),

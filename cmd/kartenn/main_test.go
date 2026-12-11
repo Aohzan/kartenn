@@ -3,10 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Aohzan/kartenn/internal/config"
 )
@@ -82,17 +86,52 @@ func TestRunRejectsAnInvalidConfiguration(t *testing.T) {
 	}
 }
 
-func TestServeStopsOnCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
+func TestServeStartsAndStopsOnCancel(t *testing.T) {
 	cfg, err := config.Load(noEnv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Addr = "127.0.0.1:0"
+	cfg.Addr = freeAddr(t)
+	cfg.DataDir = filepath.Join(t.TempDir(), "data")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
 	go func() { done <- serve(ctx, cfg) }()
+
+	deadline := time.Now().Add(10 * time.Second)
+	for healthcheck(t.Context(), cfg.Addr) != nil {
+		select {
+		case err := <-done:
+			t.Fatalf("serve stopped: %v", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the server did not answer /healthz")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.DataDir, "kartenn.db")); err != nil {
+		t.Errorf("database file: %v", err)
+	}
+
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatalf("serve: %v", err)
 	}
+}
+
+// freeAddr returns a local address with a port nobody listens on.
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	var lc net.ListenConfig
+	l, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return addr
 }
