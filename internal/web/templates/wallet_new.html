@@ -1,0 +1,16 @@
+{{define "title"}}{{.L.T "wallets.new.page_title"}}{{end}}
+{{define "main"}}
+<section class="form-page">
+<h1 class="page-title">{{.L.T "wallets.new.title"}}</h1>
+<p class="lead">{{.L.T "wallets.new.lead"}}</p>
+{{with .Data.Error}}<p class="alert" role="alert" id="name-error">{{$.L.T . $.Data.MaxLength}}</p>{{end}}
+<form class="form" method="post" action="/wallets">
+<label class="field-label" for="name">{{.L.T "wallets.new.name"}}</label>
+<input class="field" id="name" name="name" type="text" required maxlength="{{.Data.MaxLength}}" value="{{.Data.Name}}" autocomplete="off" placeholder="{{.L.T "wallets.new.placeholder"}}"{{if .Data.Error}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+<div class="form-actions">
+<button class="button" type="submit">{{.L.T "wallets.new.submit"}}</button>
+<a class="button-ghost" href="/wallets">{{.L.T "common.cancel"}}</a>
+</div>
+</form>
+</section>
+{{end}}

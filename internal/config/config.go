@@ -10,7 +10,15 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	// The time zone database, absent from the distroless image.
+	_ "time/tzdata"
 )
+
+// DefaultTimeZone is the time zone of the dates shown when
+// KARTENN_TIMEZONE is not set.
+const DefaultTimeZone = "Europe/Paris"
 
 // Config is the validated configuration of the server.
 type Config struct {
@@ -25,6 +33,9 @@ type Config struct {
 	BaseURL *url.URL
 	// LogLevel is debug, info, warn or error (KARTENN_LOG_LEVEL, default info).
 	LogLevel slog.Level
+	// TimeZone is the time zone of the dates shown and of the reminders
+	// (KARTENN_TIMEZONE, an IANA name, default DefaultTimeZone).
+	TimeZone *time.Location
 	// OIDC is the OpenID Connect provider users log in with.
 	OIDC OIDC
 }
@@ -83,6 +94,10 @@ func Load(getenv func(string) string) (Config, error) {
 
 	if cfg.LogLevel, err = parseLogLevel(getenv("KARTENN_LOG_LEVEL")); err != nil {
 		errs = append(errs, fmt.Errorf("KARTENN_LOG_LEVEL: %w", err))
+	}
+
+	if cfg.TimeZone, err = parseTimeZone(getenv("KARTENN_TIMEZONE")); err != nil {
+		errs = append(errs, fmt.Errorf("KARTENN_TIMEZONE: %w", err))
 	}
 
 	cfg.OIDC = OIDC{
@@ -207,6 +222,19 @@ func isLoopback(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// parseTimeZone loads an IANA time zone, such as Europe/Paris or UTC; empty
+// is DefaultTimeZone. "Local" is refused: it would depend on the host.
+func parseTimeZone(raw string) (*time.Location, error) {
+	if raw == "" {
+		raw = DefaultTimeZone
+	}
+	loc, err := time.LoadLocation(raw)
+	if err != nil || raw == "Local" {
+		return nil, fmt.Errorf("%q: want an IANA time zone name, such as Europe/Paris", raw)
+	}
+	return loc, nil
 }
 
 func parseLogLevel(raw string) (slog.Level, error) {

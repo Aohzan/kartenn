@@ -3,7 +3,9 @@ package db
 import (
 	"context"
 	"database/sql"
+	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -95,11 +97,11 @@ func TestMigrateCreatesTheSchemaOnce(t *testing.T) {
 		}
 		versions = append(versions, v)
 	}
-	if len(versions) != 1 || versions[0] != 1 {
-		t.Fatalf("applied versions = %v, want [1]", versions)
+	if !slices.Equal(versions, []int{1, 2}) {
+		t.Fatalf("applied versions = %v, want [1 2]", versions)
 	}
 
-	for _, table := range []string{"users", "sessions"} {
+	for _, table := range []string{"users", "sessions", "wallets", "wallet_members", "wallet_invites"} {
 		var n int
 		if err := db.QueryRowContext(t.Context(),
 			"SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = $1", table).Scan(&n); err != nil {
@@ -171,6 +173,38 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 	if sessions != 0 {
 		t.Errorf("sessions left after deleting their user: %d", sessions)
+	}
+}
+
+// TestWalletsMigrationGivesExistingUsersAPersonalWallet migrates a
+// database of version 1 that already has users.
+func TestWalletsMigrationGivesExistingUsersAPersonalWallet(t *testing.T) {
+	ctx := t.Context()
+	db := openTest(t)
+	first, err := fs.ReadFile(sqliteMigrations, "migrations/sqlite/0001_users_sessions.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, fstest.MapFS{"0001_users_sessions.sql": {Data: first}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range []string{"ada", "bob"} {
+		if _, err := db.ExecContext(ctx,
+			"INSERT INTO users (name, oidc_issuer, oidc_sub) VALUES ($1, $2, $3)", sub, "https://auth.example.org", sub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var wallets, owners int
+	if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT w.id), count(*)
+FROM wallets w JOIN wallet_members m ON m.wallet_id = w.id AND m.user_id = w.created_by AND m.role = 'owner'
+WHERE w.personal`).Scan(&wallets, &owners); err != nil {
+		t.Fatal(err)
+	}
+	if wallets != 2 || owners != 2 {
+		t.Errorf("personal wallets = %d with %d owners, want one per user", wallets, owners)
 	}
 }
 

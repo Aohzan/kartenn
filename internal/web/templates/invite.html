@@ -1,0 +1,24 @@
+{{define "title"}}{{.L.T "invite.page_title"}}{{end}}
+{{define "main"}}
+<section class="form-page">
+{{if not .Data.Valid}}
+<h1 class="page-title">{{.L.T "invite.invalid.title"}}</h1>
+<p class="lead">{{.L.T "invite.invalid.text"}}</p>
+<div class="form-actions"><a class="button" href="/">{{.L.T "error.back"}}</a></div>
+{{else}}{{with .Data.Invite}}
+{{if .AlreadyMember}}
+<h1 class="page-title">{{$.L.T "invite.member.title" .WalletName}}</h1>
+<div class="form-actions"><a class="button" href="/wallets/{{.WalletID}}">{{$.L.T "invite.member.open"}}</a></div>
+{{else}}
+<p class="eyebrow">{{$.L.T "invite.eyebrow" $.Data.InvitedBy}}</p>
+<h1 class="page-title">{{$.L.T "invite.title" .WalletName}}</h1>
+<p class="lead">{{$.L.T "invite.lead"}}</p>
+<p class="wallet-meta">{{$.L.T "invite.expires" ($.L.Date (local .ExpiresAt))}}</p>
+<form class="form-actions" method="post">
+<button class="button" type="submit">{{$.L.T "invite.join"}}</button>
+<a class="button-ghost" href="/">{{$.L.T "common.cancel"}}</a>
+</form>
+{{end}}
+{{end}}{{end}}
+</section>
+{{end}}

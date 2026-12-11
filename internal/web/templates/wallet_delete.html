@@ -1,0 +1,16 @@
+{{define "title"}}{{.L.T "wallets.delete.page_title"}}{{end}}
+{{define "main"}}
+<section class="form-page">
+<h1 class="page-title">{{.L.T "wallets.delete.title" .Data.Wallet.Name}}</h1>
+{{if .Data.NotEmpty}}
+<p class="alert" role="alert">{{.L.T "wallets.error.not_empty"}}</p>
+<div class="form-actions"><a class="button" href="/wallets/{{.Data.Wallet.ID}}">{{.L.T "wallets.leave.back"}}</a></div>
+{{else}}
+<p class="lead">{{if .Data.Others}}{{.L.N "wallets.delete.others" .Data.Others}}{{else}}{{.L.T "wallets.delete.alone"}}{{end}}</p>
+<form class="form-actions" method="post" action="/wallets/{{.Data.Wallet.ID}}/delete">
+<button class="button button-danger" type="submit">{{.L.T "wallets.delete"}}</button>
+<a class="button-ghost" href="/wallets/{{.Data.Wallet.ID}}">{{.L.T "common.cancel"}}</a>
+</form>
+{{end}}
+</section>
+{{end}}

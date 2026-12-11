@@ -16,6 +16,7 @@ import (
 	"github.com/Aohzan/kartenn/internal/auth/authtest"
 	"github.com/Aohzan/kartenn/internal/db"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/wallet"
 )
 
 func newDB(t *testing.T) *sql.DB {
@@ -65,6 +66,8 @@ type appOptions struct {
 	issuer  string // issuer, the provider's by default
 	version string
 	logout  string // KARTENN_OIDC_LOGOUT_URL, none by default
+	// timeZone of the dates shown, UTC by default.
+	timeZone *time.Location
 }
 
 func newApp(t *testing.T, o appOptions) *app {
@@ -106,7 +109,7 @@ func newApp(t *testing.T, o appOptions) *app {
 	}
 	a.h = newTestServer(t, Options{
 		Version: o.version, BaseURL: base, I18n: a.i18n,
-		Users: auth.NewStore(a.db, a.clock.Now), OIDC: oidc,
+		Users: auth.NewStore(a.db, a.clock.Now), Wallets: wallet.NewStore(a.db, a.clock.Now), TimeZone: o.timeZone, OIDC: oidc,
 	})
 	return a
 }
@@ -125,7 +128,13 @@ func (a *app) browser(t *testing.T) *browser {
 // do sends a request to the app with the cookies, and keeps the new ones.
 func (b *browser) do(method, target string, header http.Header) *httptest.ResponseRecorder {
 	b.t.Helper()
-	req := httptest.NewRequestWithContext(b.t.Context(), method, target, nil)
+	return b.send(httptest.NewRequestWithContext(b.t.Context(), method, target, nil), header)
+}
+
+// send sends req to the app with the cookies and header, and keeps the new
+// cookies.
+func (b *browser) send(req *http.Request, header http.Header) *httptest.ResponseRecorder {
+	b.t.Helper()
 	for _, c := range b.cookies {
 		req.Header.Add("Cookie", c.Name+"="+c.Value)
 	}

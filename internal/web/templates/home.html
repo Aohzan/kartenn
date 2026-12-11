@@ -1,16 +1,15 @@
 {{define "title"}}{{.L.T "home.page_title"}}{{end}}
 {{define "main"}}
-<section class="welcome">
-<h1 class="display">{{.L.T "home.greeting" .User.Name}}</h1>
-<p class="lead">{{.L.T "home.lead"}}</p>
-<p class="status"><span class="status-dot" aria-hidden="true"></span>{{.L.T "home.status"}}</p>
-</section>
-<section class="features" aria-labelledby="features-title">
-<h2 id="features-title" class="section-title">{{.L.T "home.features.title"}}</h2>
-<ul class="feature-list">
-<li class="feature">{{.L.T "home.features.cards"}}</li>
-<li class="feature">{{.L.T "home.features.wallets"}}</li>
-<li class="feature">{{.L.T "home.features.checkout"}}</li>
-</ul>
+<section class="home">
+<h1 class="greeting">{{.L.T "home.greeting" .User.Name}}</h1>
+<nav class="chips" aria-label="{{.L.T "home.filter"}}">
+<a class="chip" href="/"{{if eq .Data.Selected 0}} aria-current="page"{{end}}>{{.L.T "home.filter.all"}}</a>
+{{range .Data.Wallets}}<a class="chip" href="/?wallet={{.ID}}"{{if eq $.Data.Selected .ID}} aria-current="page"{{end}}>{{if .Personal}}{{$.L.T "wallets.personal"}}{{else}}{{.Name}}{{end}}</a>
+{{end}}</nav>
+<div class="empty-stack">
+<p class="empty-title">{{.L.T "home.empty.title"}}</p>
+<p class="empty-text">{{.L.T "home.empty.text"}}</p>
+{{with .Data.Selected}}<a class="button-ghost" href="/wallets/{{.}}">{{$.L.T "home.empty.manage"}}</a>{{end}}
+</div>
 </section>
 {{end}}

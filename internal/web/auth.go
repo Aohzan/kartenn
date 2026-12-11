@@ -225,6 +225,11 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		s.loginFailed(w, r, next, err)
 		return
 	}
+	// A new user gets a personal wallet; a later login has it already.
+	if err := s.opts.Wallets.EnsurePersonal(r.Context(), user.ID); err != nil {
+		s.loginFailed(w, r, next, err)
+		return
+	}
 	// A new login replaces the session this browser may still have.
 	if old := s.cookie(r, "kartenn_session"); old != "" {
 		if err := s.opts.Users.DeleteSession(r.Context(), old); err != nil {
