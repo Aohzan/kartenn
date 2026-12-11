@@ -27,6 +27,7 @@ cards from confirmation emails. Status: early development, nothing released.
 | `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `version` |
 | `internal/config/` | `KARTENN_*` environment variables, validated at startup |
 | `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql` |
+| `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
 | `.github/workflows/image.yml` | Image build, called by the CI; publishes `ghcr.io/aohzan/kartenn` for a release |
@@ -67,7 +68,9 @@ cards from confirmation emails. Status: early development, nothing released.
 
 - Code, comments, commit messages and this file in English. The UI is in
   French and English: every user-facing text goes through the message
-  catalogs (French catalogs are excluded from codespell).
+  catalogs (French catalogs are excluded from codespell). A new key goes in
+  both catalogs, with the same `fmt` verbs: the tests check it, and that
+  every key used by a template exists.
 - Visual design ("theme C"): paper `#f3efe8`, ink `#151515`, lime accent
   `#d4ff3a` (on ink or behind ink text only), each card in its brand's color;
   Bricolage Grotesque for amounts and titles, Geist for text, Geist Mono for
