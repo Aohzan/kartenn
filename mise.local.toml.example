@@ -1,0 +1,4 @@
+# Copy to mise.local.toml (gitignored) and adapt to this machine.
+[env]
+# Podman instead of Docker for `mise run image`.
+DOCKER_HOST = "unix://{{env.XDG_RUNTIME_DIR}}/podman/podman.sock"

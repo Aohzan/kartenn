@@ -1,0 +1,35 @@
+[settings]
+# Never install a tool version published less than 7 days ago.
+minimum_release_age = "7d"
+
+[tools]
+prek = "latest"
+node = "lts"
+zizmor = "latest"
+committed = "latest"
+go = "1.27"
+golangci-lint = "2"
+
+[tasks.install]
+description = "Install development dependencies and git hooks"
+run = [
+  "npm ci",
+  "go mod download",
+  "prek install --hook-type pre-commit --hook-type commit-msg",
+]
+
+[tasks.lint]
+description = "Run every linter on the whole repository"
+run = "prek run --all-files"
+
+[tasks.test]
+description = "Run the Go tests with the race detector"
+run = "go test -race ./..."
+
+[tasks.dev]
+description = "Run the server locally on http://localhost:8080"
+run = "go run ./cmd/kartenn serve"
+
+[tasks.image]
+description = "Build the container image locally"
+run = "docker build --build-arg VERSION=dev -t kartenn:dev ."

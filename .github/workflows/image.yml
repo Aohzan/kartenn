@@ -1,0 +1,72 @@
+---
+name: Image
+
+# Builds the container image; called by the CI, either to check that it
+# builds (push: false) or to publish a release to ghcr.io (push: true).
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build (a release tag when pushing)
+        required: false
+        type: string
+        default: ""
+      push:
+        description: Publish the multi-arch image to ghcr.io
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  image:
+    name: Build image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - name: Set up QEMU (multi-arch)
+        if: inputs.push
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to ghcr.io
+        if: inputs.push
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags and labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # "latest" is added for non-prerelease semver tags.
+          tags: |
+            type=semver,pattern={{version}},value=${{ inputs.ref }},enable=${{ inputs.push }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.ref }},enable=${{ inputs.push }}
+            type=semver,pattern={{major}},value=${{ inputs.ref }},enable=${{ inputs.push }}
+            type=sha,format=short,enable=${{ !inputs.push }}
+
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ inputs.push && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: ${{ inputs.push }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

@@ -1,0 +1,18 @@
+# Only the Go sources are needed to build the image.
+.git
+.github
+node_modules
+data
+dist
+*.md
+!README.md
+mise.toml
+mise.local.toml*
+.pre-commit-config.yaml
+.golangci.yml
+.releaserc.json
+committed.toml
+package.json
+package-lock.json
+.npmrc
+.env

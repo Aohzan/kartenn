@@ -1,0 +1,61 @@
+---
+# Run with prek (mise run lint), a drop-in replacement for pre-commit.
+default_stages: [pre-commit]
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: no-commit-to-branch
+        args: [--branch=main]
+
+  - repo: https://github.com/codespell-project/codespell
+    rev: v2.4.3
+    hooks:
+      - id: codespell
+        # CHANGELOG.md is written by semantic-release; the fr catalogs are French.
+        exclude: ^(CHANGELOG\.md|package-lock\.json|go\.sum|LICENSE|.*/locales/fr\..*)$
+
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.24.0
+    hooks:
+      - id: markdownlint-cli2
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.32.0
+    hooks:
+      - id: zizmor # GitHub Actions security linter
+
+  - repo: https://github.com/crate-ci/committed
+    rev: v1.1.12
+    hooks:
+      - id: committed
+        stages: [commit-msg]
+
+  - repo: local
+    hooks:
+      # Go and golangci-lint come from mise.toml.
+      - id: golangci-lint
+        name: golangci-lint (vet, linters, gofmt, goimports)
+        entry: golangci-lint run
+        language: system
+        files: (\.go|^go\.(mod|sum)|^\.golangci\.yml)$
+        pass_filenames: false
+      - id: go-test
+        name: Go tests
+        entry: go test -race ./...
+        language: system
+        files: (\.go|^go\.(mod|sum))$
+        pass_filenames: false

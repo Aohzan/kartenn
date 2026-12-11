@@ -1,0 +1,17 @@
+# Go
+/kartenn
+/dist/
+*.test
+coverage.out
+
+# Local data (SQLite, attachments) of `mise run dev`
+/data/
+
+# Release tooling
+node_modules/
+
+# Machine overrides
+mise.local.toml
+.env
+
+.DS_Store

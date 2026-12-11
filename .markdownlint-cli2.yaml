@@ -1,0 +1,6 @@
+---
+ignores:
+  - node_modules/**
+  - dist/**
+  # Written by semantic-release.
+  - CHANGELOG.md

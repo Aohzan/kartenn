@@ -1,0 +1,85 @@
+# AGENTS.md
+
+Kartenn (Breton for "card") is a small self-hosted web app to manage gift
+cards, vouchers and loyalty cards bought at a discount (The Corner, HelloCSE,
+Swile...), shared between users through wallets. Mobile-first PWA, usable
+offline at the checkout, with an MCP server so that an AI assistant can record
+cards from confirmation emails. Status: early development, nothing released.
+
+## Stack
+
+- Go, one static binary in one distroless container; the standard library
+  first (`net/http` routing, `html/template`, `embed`). Every new dependency
+  needs a reason: the goal is a handful of direct dependencies.
+- SQLite through `database/sql` (`modernc.org/sqlite`, no CGO). Keep SQL
+  portable: PostgreSQL (`pgx`) may come later, with one migrations folder per
+  database.
+- Planned libraries: `coreos/go-oidc` + `x/oauth2` (login), `go-webauthn`
+  (passkeys, phase 2), `modelcontextprotocol/go-sdk` (MCP), `boombuler/barcode`
+  (barcodes rendered on the server), `SherClockHolmes/webpush-go` (reminders).
+- UI: server-rendered pages, a few small JS files (service worker, wake lock),
+  no npm in the application. `package.json` only holds the release tooling.
+
+## Layout
+
+| Path | Content |
+| --- | --- |
+| `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `version` |
+| `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
+| `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
+| `.github/workflows/image.yml` | Image build, called by the CI; publishes `ghcr.io/aohzan/kartenn` for a release |
+
+## Domain rules
+
+- A card belongs to exactly one wallet. Every user has a personal wallet;
+  shared wallets have owners and members. Every member views, spends, edits
+  and archives the wallet's cards; deleting a card is for its creator and the
+  wallet owners.
+- Card kinds: gift card (balance = face value minus its transactions), voucher
+  (single use, no balance), loyalty card (number and barcode only).
+- The discount is computed (`1 - price paid / face value`), never stored.
+  Provider discounts are entered by hand: no scraping, the catalogs need a
+  login.
+- Card numbers, PINs, barcode values and attachments are encrypted with
+  AES-256-GCM under `ENCRYPTION_KEY`, the ciphertext prefixed by a key id.
+  Duplicates are found with an HMAC of the normalized number; only the last 4
+  digits stay readable.
+- MCP never returns a full card number or PIN. Per-user API keys, read-only
+  unless allowed to write, hashed at rest, every call logged. Destructive
+  tools act only when called again with `confirm=true`. Files go through
+  single-use upload URLs, never through the assistant.
+- Barcodes are always drawn black on white, whatever the theme.
+
+## Conventions
+
+- Code, comments, commit messages and this file in English. The UI is in
+  French and English: every user-facing text goes through the message
+  catalogs (French catalogs are excluded from codespell).
+- Visual design ("theme C"): paper `#f3efe8`, ink `#151515`, lime accent
+  `#d4ff3a` (on ink or behind ink text only), each card in its brand's color;
+  Bricolage Grotesque for amounts and titles, Geist for text, Geist Mono for
+  numbers and PINs. The mockup is the claude.ai design canvas
+  <https://claude.ai/artifact/6CeE9xj13h6bwUWiRLhtVE> (page "Maquette C").
+- Configuration comes from `KARTENN_*` environment variables
+  (`KARTENN_ADDR`, default `:8080`).
+
+## Commands
+
+Tools come from `mise.toml` (no version younger than 7 days).
+
+- `mise run install`: npm tooling, Go modules, git hooks (pre-commit and
+  commit-msg).
+- `mise run lint`: prek (pre-commit-hooks, codespell, yamllint, markdownlint,
+  zizmor, committed, golangci-lint, Go tests).
+- `mise run test`: `go test -race ./...`. `mise run dev`: local server.
+  `mise run image`: local image (`mise.local.toml` sets `DOCKER_HOST` for
+  Podman).
+
+## Releases
+
+Conventional Commits are required (checked by `committed`): `feat` releases a
+minor, `fix` a patch, `feat!` or `BREAKING CHANGE:` a major; `build`, `ci`,
+`chore` and `docs` do not release. The `release` job of the CI runs
+semantic-release on `main` (changelog commit, tag, GitHub release), then the
+`publish` job pushes the multi-arch image of the tag. The version reaches the
+binary through `-ldflags -X main.version`.

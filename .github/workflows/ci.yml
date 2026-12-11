@@ -1,0 +1,156 @@
+---
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install prek, committed, Go and golangci-lint
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: prek committed go golangci-lint
+
+      - name: Cache lint environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: prek-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Run linters
+        # no-commit-to-branch only guards local commits; the tests have their own job.
+        run: SKIP=no-commit-to-branch,go-test prek run --all-files --show-diff-on-failure
+
+      - name: Check commit messages
+        # Dependabot subjects name long paths and packages; their prefix is set in dependabot.yml.
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: committed "${BASE_SHA}..${HEAD_SHA}"
+
+  test:
+    name: Tests (Go ${{ matrix.go }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two supported Go releases: oldstable is the go directive of go.mod.
+        go: [oldstable, stable]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+
+      - name: Test
+        run: go test -race ./...
+
+  image:
+    name: Image
+    permissions:
+      contents: read
+      packages: write
+    uses: $/.github/workflows/image.yml
+
+  # semantic-release on main: version from the Conventional Commits, changelog,
+  # GitHub release, then the image of the new tag.
+  release:
+    name: Release
+    needs: [lint, test, image]
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Never run two releases at once, and never cancel one halfway.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write # push the release commit and tag, create the GitHub release
+      issues: write # comment on the issues fixed by the release
+      pull-requests: write # comment on the pull requests in the release
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # semantic-release pushes the release commit and tag with this token:
+          # RELEASE_TOKEN goes through a branch ruleset, GITHUB_TOKEN does not.
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          persist-credentials: true # zizmor: ignore[artipacked] no artifact is uploaded
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+
+      - name: Install semantic-release
+        run: npm ci --ignore-scripts
+
+      - name: Release
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: npx semantic-release
+
+  publish:
+    name: Publish image
+    needs: release
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: read
+      packages: write
+    uses: $/.github/workflows/image.yml
+    with:
+      ref: ${{ needs.release.outputs.tag }}
+      push: true
+
+  # Dependabot updates are merged once the checks passed, except semver-major
+  # ones. RELEASE_TOKEN (an Actions and a Dependabot secret) makes the merge
+  # trigger the release.
+  dependabot:
+    name: Dependabot merge
+    needs: [lint, test, image]
+    # Opened by Dependabot from a branch of the repository. The called workflow
+    # also checks the last push came from Dependabot, with its commits.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: Aohzan/.github/.github/workflows/dependabot-merge.yaml@ae7bef8d171afeda0951efefff7f1f1737a5cb39 # v3
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
