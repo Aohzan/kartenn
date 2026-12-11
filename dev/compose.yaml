@@ -1,0 +1,18 @@
+---
+# Local development only: Dex as the OpenID Connect provider of
+# `mise run dev`, at http://localhost:5556/dex. Start it with `mise run oidc`.
+name: kartenn-dev
+
+services:
+  dex:
+    image: ghcr.io/dexidp/dex:v2.46.1
+    command: ["dex", "serve", "/etc/dex/kartenn.yaml"]
+    ports:
+      - "127.0.0.1:5556:5556"
+    volumes:
+      - ./dex.yaml:/etc/dex/kartenn.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5556/dex/.well-known/openid-configuration"]
+      interval: 2s
+      timeout: 2s
+      retries: 15

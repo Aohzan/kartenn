@@ -9,6 +9,8 @@ zizmor = "latest"
 committed = "latest"
 go = "1.27"
 golangci-lint = "2"
+# Runs dev/compose.yaml with Docker, or Podman through DOCKER_HOST.
+docker-compose = "5"
 
 [tasks.install]
 description = "Install development dependencies and git hooks"
@@ -26,9 +28,24 @@ run = "prek run --all-files"
 description = "Run the Go tests with the race detector"
 run = "go test -race ./..."
 
+[tasks.oidc]
+description = "Start Dex, the OIDC provider of local development, on http://localhost:5556/dex"
+run = "docker-compose -f dev/compose.yaml up -d --wait"
+
+[tasks."oidc:stop"]
+description = "Stop the Dex of local development"
+run = "docker-compose -f dev/compose.yaml down"
+
 [tasks.dev]
-description = "Run the server locally on http://localhost:8080"
+description = "Run the server on http://localhost:8080; log in at the local Dex as alice@example.org, password"
+depends = ["oidc"]
 run = "go run ./cmd/kartenn serve"
+
+[tasks.dev.env]
+# The client of dev/dex.yaml.
+KARTENN_OIDC_ISSUER = "http://localhost:5556/dex"
+KARTENN_OIDC_CLIENT_ID = "kartenn"
+KARTENN_OIDC_CLIENT_SECRET = "kartenn-dev-secret"
 
 [tasks.image]
 description = "Build the container image locally"

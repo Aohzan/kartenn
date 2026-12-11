@@ -61,10 +61,16 @@ Tools are managed by [mise](https://mise.jdx.dev):
 ```sh
 mise install
 mise run install   # npm release tooling, Go modules, git hooks
-mise run dev       # http://localhost:8080
+mise run dev       # http://localhost:8080, with Dex as login provider
 mise run lint
 mise run test
 ```
+
+`mise run dev` first starts [Dex](https://dexidp.io) in a container
+(`mise run oidc`, `dev/compose.yaml`) at <http://localhost:5556/dex>: log in as
+`alice@example.org` with the password `password`. `mise run oidc:stop` stops
+it. With Podman, set `DOCKER_HOST` in `mise.local.toml`, see
+`mise.local.toml.example`.
 
 ## License
 
