@@ -151,6 +151,7 @@ func TestPagesHaveNoInlineScriptOrStyle(t *testing.T) {
 	}
 	b.mustLogin()
 	pages["/"] = b.do(http.MethodGet, "/", nil).Body.String()
+	pages["/settings"] = b.do(http.MethodGet, "/settings", nil).Body.String()
 	for target, body := range pages {
 		for _, bad := range []string{"<script>", "<style", " style=", " onclick=", " onload="} {
 			if strings.Contains(body, bad) {

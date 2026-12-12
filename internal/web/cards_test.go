@@ -846,7 +846,7 @@ func TestCheckout(t *testing.T) {
 
 	page := alice.page(cardPath(id) + "/checkout")
 	for _, want := range []string{
-		`<body class="checkout-body">`, `class="checkout brand-`, "<h1 class=\"checkout-brand\">Ikea</h1>", "30,00\u00a0€ disponibles · exp. 04/11/2027",
+		`<body class="checkout-body" data-user="`, `class="checkout brand-`, "<h1 class=\"checkout-brand\">Ikea</h1>", "30,00\u00a0€ disponibles · exp. 04/11/2027",
 		fmt.Sprintf(`<img class="checkout-barcode" src="/cards/%d/barcode"`, id),
 		`<data class="checkout-number" id="checkout-number" value="` + testNumber + `">1234 5678 9012 3456 789</data>`,
 		`data-copy="checkout-number"`, `<details class="checkout-pin">`, `value="` + testPIN + `">` + testPIN + `</data>`,

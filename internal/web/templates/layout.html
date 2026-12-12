@@ -18,7 +18,7 @@
 <script type="module" src="{{asset "js/pwa.js"}}"></script>
 {{if .User}}<script src="{{asset "js/copy.js"}}" defer></script>{{end}}
 </head>
-<body{{if eq .Page "card_checkout"}} class="checkout-body"{{end}}>
+<body{{if eq .Page "card_checkout"}} class="checkout-body"{{end}}{{with .User}} data-user="{{.ID}}"{{end}}{{if eq .Page "login"}} data-signed-out{{end}}>
 <a class="skip-link" href="#main">{{.L.T "layout.skip"}}</a>
 <header class="site-header">
 <a class="brand" href="/" aria-label="{{.L.T "layout.home"}}">
@@ -35,7 +35,7 @@
 {{end}}
 {{with .User}}
 <form class="session" method="post" action="/auth/logout">
-<span class="session-user">{{.Name}}</span>
+<a class="session-user" href="/settings" title="{{$.L.T "settings.title"}}"{{if eq $.Page "settings"}} aria-current="page"{{end}}>{{.Name}}</a>
 <button class="button-ghost" type="submit">{{$.L.T "layout.logout"}}</button>
 </form>
 {{end}}

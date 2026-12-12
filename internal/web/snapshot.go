@@ -1,0 +1,197 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/Aohzan/kartenn/internal/card"
+	"github.com/Aohzan/kartenn/internal/i18n"
+)
+
+// offlineSnapshot is what a device that opted in keeps of the cards of its
+// user, to show the home list and the checkout screen without network
+// (js/snapshot.js). Its texts are in the user's language.
+type offlineSnapshot struct {
+	// User is the user the snapshot belongs to.
+	User int64 `json:"user"`
+	// Updated tells when the snapshot was taken; Count how many cards it holds.
+	Updated string        `json:"updated"`
+	Count   string        `json:"count"`
+	Cards   []offlineCard `json:"cards"`
+}
+
+// offlineCard is a card of the snapshot: what the checkout needs, codes
+// included, never its attachments.
+type offlineCard struct {
+	ID    int64     `json:"id"`
+	Kind  card.Kind `json:"kind"`
+	Brand string    `json:"brand"`
+	// Color and OnColor are the brand's colors, "#rrggbb".
+	Color   string `json:"color"`
+	OnColor string `json:"onColor"`
+	Label   string `json:"label,omitempty"`
+	Wallet  string `json:"wallet"`
+	// Balance (gift cards) and FaceValue are in cents.
+	Balance   int64 `json:"balance"`
+	FaceValue int64 `json:"faceValue"`
+	// ExpiresOn is the last valid day, YYYY-MM-DD, empty when none.
+	ExpiresOn string `json:"expiresOn,omitempty"`
+	// Amount, Sub and Detail are the texts of the home list (the amount
+	// and the line under the brand) and of the checkout screen.
+	Amount string `json:"amount,omitempty"`
+	Sub    string `json:"sub"`
+	Detail string `json:"detail"`
+	Last4  string `json:"last4,omitempty"`
+	Number string `json:"number,omitempty"`
+	// NumberGroups is the number in groups of 4 characters.
+	NumberGroups  string `json:"numberGroups,omitempty"`
+	PIN           string `json:"pin,omitempty"`
+	BarcodeFormat string `json:"barcodeFormat,omitempty"`
+	BarcodeValue  string `json:"barcodeValue,omitempty"`
+	// Barcode is the URL of the image, which changes with the card's
+	// version: the device fetches it again after an edit only.
+	Barcode    string `json:"barcode,omitempty"`
+	BarcodeAlt string `json:"barcodeAlt,omitempty"`
+	// Square tells that the barcode is a matrix, drawn smaller.
+	Square bool `json:"square,omitempty"`
+}
+
+// requireSession serves next to logged in users only, like requireUser,
+// but answers 401 to the others: the requests of scripts must not follow
+// a redirection to the login page.
+func (s *Server) requireSession(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sess, err := s.session(w, r)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "session", "error", err)
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			return
+		}
+		if sess == nil {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), userKey{}, &sess.User)))
+	}
+}
+
+// offlineCards serves GET /offline/cards: the snapshot of the active cards
+// of the user, those the checkout may still take: not archived, expired,
+// spent nor used, with a code to show.
+func (s *Server) offlineCards(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := userFrom(ctx)
+	l := s.locale(r)
+	cards, err := s.opts.Cards.List(ctx, user.ID, card.Filter{})
+	if err != nil {
+		s.snapshotError(w, r, err)
+		return
+	}
+	brands, err := s.opts.Catalog.Brands(ctx)
+	if err != nil {
+		s.snapshotError(w, r, err)
+		return
+	}
+	colors := make(map[int64][2]string, len(brands))
+	for _, b := range brands {
+		colors[b.ID] = [2]string{b.Color, b.OnColor()}
+	}
+	out := offlineSnapshot{User: user.ID, Cards: []offlineCard{}}
+	for _, c := range cards {
+		v := s.newCardView(c)
+		if v.Expired || v.Used() || !v.HasCodes() {
+			continue
+		}
+		secrets, err := s.opts.Cards.Secrets(ctx, user.ID, c.ID)
+		if errors.Is(err, card.ErrNotFound) {
+			continue // deleted, or its wallet left, since the list
+		}
+		if err != nil {
+			s.snapshotError(w, r, err)
+			return
+		}
+		oc := newOfflineCard(l, v, secrets)
+		oc.Color, oc.OnColor = colors[c.BrandID][0], colors[c.BrandID][1]
+		out.Cards = append(out.Cards, oc)
+	}
+	now := s.now().In(s.opts.TimeZone)
+	out.Updated = l.T("offline.updated", l.Date(now), now.Format("15:04"))
+	out.Count = l.N("offline.count", len(out.Cards))
+	body, err := json.Marshal(out)
+	if err != nil {
+		s.snapshotError(w, r, err)
+		return
+	}
+	// Who got the codes of which cards, one line per copy; never the codes.
+	ids := make([]int64, len(out.Cards))
+	for i, c := range out.Cards {
+		ids[i] = c.ID
+	}
+	slog.InfoContext(ctx, "offline copy sent", "user", user.ID, "count", len(ids), "cards", ids)
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Content-Language", l.Lang())
+	h.Set("Cache-Control", "no-store")
+	_, _ = w.Write(body) // only fails when the client is gone
+}
+
+// newOfflineCard is the snapshot of a card, with its texts in the user's
+// language, as the home list and the checkout screen write them.
+func newOfflineCard(l *i18n.Locale, v cardView, secrets card.Secrets) offlineCard {
+	oc := offlineCard{
+		ID: v.ID, Kind: v.Kind, Brand: v.Brand, Label: v.Label, Wallet: v.WalletName,
+		Balance: v.Balance(), FaceValue: v.FaceValue, Last4: v.Last4,
+		Number: secrets.Number, NumberGroups: groupCode(secrets.Number), PIN: secrets.PIN,
+	}
+	if v.WalletPersonal {
+		oc.Wallet = l.T("wallets.personal")
+	}
+	var sub, detail []string
+	if v.Label != "" {
+		sub, detail = append(sub, v.Label), append(detail, v.Label)
+	}
+	switch {
+	case v.Kind == card.Gift:
+		oc.Amount = l.Money(v.Balance())
+		detail = append(detail, l.T("checkout.available", oc.Amount))
+	case v.Kind == card.Voucher && v.FaceValue > 0:
+		oc.Amount = l.Money(v.FaceValue)
+		detail = append(detail, oc.Amount)
+	case v.Kind == card.Voucher:
+		oc.Amount = l.T("cards.kind.voucher.short")
+		detail = append(detail, l.T("cards.kind.voucher"))
+	default:
+		detail = append(detail, l.T("cards.kind."+string(v.Kind)))
+	}
+	if v.HasExpiry() {
+		oc.ExpiresOn = v.ExpiresOn.Format(dateLayout)
+		expires := l.T("checkout.expires", l.Date(v.ExpiresOn))
+		sub, detail = append(sub, expires), append(detail, expires)
+	} else {
+		sub = append(sub, l.T("cards.kind."+string(v.Kind)))
+	}
+	oc.Sub, oc.Detail = strings.Join(sub, " · "), strings.Join(detail, " · ")
+	if v.HasBarcode() {
+		oc.BarcodeFormat = string(v.BarcodeFormat)
+		oc.BarcodeValue = secrets.Barcode()
+		oc.Barcode = "/cards/" + strconv.FormatInt(v.ID, 10) + "/barcode?v=" + strconv.Itoa(v.Version)
+		oc.BarcodeAlt = l.T("checkout.barcode", l.T("barcode."+string(v.BarcodeFormat)))
+		oc.Square = v.BarcodeFormat.Square()
+	}
+	return oc
+}
+
+// snapshotError logs why the snapshot failed and answers 500: the device
+// keeps its previous one.
+func (s *Server) snapshotError(w http.ResponseWriter, r *http.Request, err error) {
+	slog.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "error", err)
+	w.Header().Set("Cache-Control", "no-store")
+	http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+}

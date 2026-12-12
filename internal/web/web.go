@@ -195,6 +195,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /manifest.webmanifest", s.manifest)
 	mux.HandleFunc("GET /sw.js", s.serviceWorker)
 	mux.HandleFunc("GET "+offlinePath, s.offline)
+	mux.HandleFunc("GET /offline/cards", s.requireSession(s.offlineCards))
+	mux.HandleFunc("GET /settings", s.requireUser(s.settings))
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("GET /auth/login", s.startLogin)
 	mux.HandleFunc("GET /auth/callback", s.callback)
