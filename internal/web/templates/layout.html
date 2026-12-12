@@ -44,6 +44,12 @@
 <button class="button-ghost" type="submit">{{$.L.T "layout.logout"}}</button>
 </form>
 {{end}}
+{{/* Not on the offline page: shown without network, the same for everyone. */}}
+{{if ne .Page "offline"}}<form class="lang-switch" method="post" action="/language" aria-label="{{.L.T "layout.language"}}">
+{{with .Path}}<input type="hidden" name="next" value="{{.}}">{{end}}
+{{range .Languages}}<button class="lang-button" type="submit" name="lang" value="{{.Tag}}" lang="{{.Tag}}"{{if eq .Tag $.Language}} aria-current="true"{{end}}>{{.Name}}</button>
+{{end}}<button class="lang-button" type="submit" name="lang" value=""{{if not .Language}} aria-current="true"{{end}}>{{.L.T "layout.language.browser"}}</button>
+</form>{{end}}
 <a class="footer-version" href="{{.Version.URL}}">{{.L.T "layout.version" .Version.Label}}</a>
 </footer>
 </body>

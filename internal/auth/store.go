@@ -149,6 +149,15 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	return nil
 }
 
+// SetLocale records the language of a user, a tag of the catalogs; empty
+// clears it (NULL): the pages then follow the browser.
+func (s *Store) SetLocale(ctx context.Context, userID int64, locale string) error {
+	if _, err := s.db.ExecContext(ctx, "UPDATE users SET locale = NULLIF($1, '') WHERE id = $2", locale, userID); err != nil {
+		return fmt.Errorf("set locale: %w", err)
+	}
+	return nil
+}
+
 func hashToken(token string) []byte {
 	h := sha256.Sum256([]byte(token))
 	return h[:]
