@@ -7,21 +7,252 @@ vouchers and loyalty cards, and share them with your household
 :fr: Kartenn est une petite application web auto-hébergée pour gérer ses
 cartes cadeaux, bons et cartes de fidélité, et les partager avec son foyer.
 
-> Early development: nothing is released yet.
+Kartenn ships as a container image, `ghcr.io/aohzan/kartenn`, for
+`linux/amd64` and `linux/arm64`: see [Self-hosting](#self-hosting).
 
-## Planned features
+## Features
 
 - Gift cards with their balance and spending history, vouchers and loyalty
   cards; price paid and discount; card number, PIN, barcode or QR code shown
-  full screen at the checkout; attached PDF; expiry date.
-- Wallets shared between users (a household, parents...).
-- Reference list of card providers and their discounts, entered by hand.
-- Mobile-first installable web app, readable offline in the store.
+  full screen at the checkout; attached PDF and images; expiry date.
+- Wallets shared between users (a household, parents...), joined through
+  invite links.
+- Brands, card providers and their discounts, entered by hand, with the
+  best offer of each brand.
+- Mobile-first installable web app, its active cards readable offline in
+  the store.
 - Expiry reminders through Web Push.
-- Login with any OpenID Connect provider, passkeys for instances without one.
+- Login with any OpenID Connect provider; passkeys, for instances without
+  one, are planned.
 - MCP server with per-user API keys, so that an AI assistant records cards
   from confirmation emails.
 - One small container: a Go binary and SQLite, card codes encrypted at rest.
+
+## Self-hosting
+
+Kartenn needs a host with Docker or Podman, a reverse proxy that serves it
+over https, and an OpenID Connect provider for the login.
+
+### Quick start
+
+1. Copy [`compose.example.yaml`](compose.example.yaml) as `compose.yaml`.
+2. Set `KARTENN_BASE_URL` to the public URL, and the `KARTENN_OIDC_*`
+   variables to the client registered at the provider (see
+   [Login provider](#login-provider)).
+3. Write the secrets in `.env`, next to `compose.yaml`, readable by you
+   only, and keep it out of the backups of the host:
+
+   ```sh
+   (umask 077 && printf 'KARTENN_OIDC_CLIENT_SECRET=%s\nKARTENN_ENCRYPTION_KEY=%s\n' \
+     '<the client secret>' "$(openssl rand -base64 32)" > .env)
+   ```
+
+   Store the encryption key in a password manager too, apart from the data
+   and its backups: losing it loses every card code (see
+   [Encryption key](#encryption-key)).
+4. Start it with `docker compose up -d` (or `podman compose up -d`), and
+   read `docker compose logs kartenn`: at the first start Kartenn creates
+   its database and applies the migrations. It is then reachable on
+   `127.0.0.1:8080` from the host.
+5. Point the reverse proxy at it and open the public URL: the first login
+   creates the account.
+
+The [Configuration](#configuration) table lists every variable. The
+example runs the container with a read-only root filesystem (Kartenn writes
+only to the `/data` volume, and SQLite may use the `/tmp` tmpfs), without
+capabilities nor new privileges, and limits its memory to 256 MB, with
+`GOMEMLIMIT` a little below so that Go collects garbage before the limit. It
+declares the healthcheck, `kartenn healthcheck`, itself: Podman drops the
+`HEALTHCHECK` of OCI images.
+
+### Reverse proxy
+
+The proxy serves https and forwards every request to the container. The
+example publishes the port on `127.0.0.1` for a proxy running on the host;
+with a proxy in a container, remove `ports`, put both containers on a
+shared network, and proxy to `http://kartenn:8080`.
+
+- Serve Kartenn at the root of the host name of `KARTENN_BASE_URL`, without
+  a path prefix. Kartenn reads no `X-Forwarded-*` header: the base URL
+  decides its links, the `Secure` flag of its cookies and HSTS. The MCP
+  rate limits see every client with the proxy's address.
+- Keep the `Host` header of the request: when a browser sends no
+  `Sec-Fetch-Site`, the protection against cross-site requests compares
+  `Origin` with it.
+- Accept request bodies of 11 MB: an attachment is 10 MB at most.
+- Keep the `Cache-Control` and `Vary` headers of Kartenn, and cache nothing
+  it does not mark public: the pages of a logged in user, the codes and the
+  attachments are `no-store`; the other pages are `no-cache`, or `private,
+  no-cache` with `Vary: Cookie` when they depend on the session;
+  `/sw.js` and `/manifest.webmanifest` are `no-cache`; brand logos and
+  `/brands.css` are `private`. Only the files under `/static/` are `public,
+  immutable`: a shared cache or a CDN may keep those, nothing else.
+- Kartenn itself must reach the provider at the URL of
+  `KARTENN_OIDC_ISSUER` (discovery, tokens, keys), and the push services of
+  the browsers over https.
+
+[Caddy](https://caddyserver.com) keeps the `Host` header and limits no body
+size:
+
+```caddyfile
+kartenn.example.org {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+nginx sends the host of `proxy_pass` and refuses bodies over 1 MB unless
+told otherwise; `$http_host` is the `Host` header as the browser sent it,
+port included:
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name kartenn.example.org;
+    # ssl_certificate, ssl_certificate_key...
+
+    client_max_body_size 11m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $http_host;
+    }
+}
+```
+
+### Login provider
+
+Users log in with an OpenID Connect provider (Authelia, Keycloak,
+Authentik...). At the provider:
+
+1. Register a confidential client, such as `kartenn`, that authenticates
+   with HTTP Basic (`client_secret_basic`).
+2. Allow the authorization code flow with PKCE (S256) and the scopes
+   `openid email profile`.
+3. Register the redirect URI `<KARTENN_BASE_URL>/auth/callback`, and
+   `<KARTENN_BASE_URL>/login` as post-logout redirect URI when the provider
+   announces an `end_session_endpoint`.
+4. Set `KARTENN_OIDC_ISSUER`, `KARTENN_OIDC_CLIENT_ID` and
+   `KARTENN_OIDC_CLIENT_SECRET`.
+
+An account is created at the first login; who may log in is the provider's
+decision, Kartenn filters no group.
+
+`KARTENN_OIDC_ISSUER` must be exactly the `issuer` of the provider's
+`/.well-known/openid-configuration`, trailing slash included or not: with any
+difference, every login fails with a 502 and the log names both values.
+Email and name come from the ID token, or from the UserInfo endpoint when the
+ID token lacks them (Authelia 4.39 and later). When the provider announces an
+`end_session_endpoint`, logging out of Kartenn logs out there too. Otherwise
+logout sends the browser to `KARTENN_OIDC_LOGOUT_URL` when set. This ends
+the provider's single sign-on session, so it logs the user out of every
+application that uses it, not only Kartenn. Without it, the session at the
+provider stays open, and the logged out page says so.
+
+#### Authelia
+
+The client, in the `configuration.yml` of Authelia 4.39 or later:
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'kartenn'
+        client_name: 'Kartenn'
+        # The digest of the secret, printed with the secret by:
+        # authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72 --random.charset rfc3986
+        client_secret: '$pbkdf2-sha512$310000$...'
+        public: false
+        authorization_policy: 'two_factor'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://kartenn.example.org/auth/callback'
+        scopes: ['openid', 'email', 'profile']
+        response_types: ['code']
+        grant_types: ['authorization_code']
+        userinfo_signed_response_alg: 'none'
+        token_endpoint_auth_method: 'client_secret_basic'
+```
+
+Then, for Kartenn, in `compose.yaml`:
+
+```yaml
+KARTENN_OIDC_ISSUER: https://auth.example.org
+KARTENN_OIDC_CLIENT_ID: kartenn
+KARTENN_OIDC_LOGOUT_URL: https://auth.example.org/logout?rd=https%3A%2F%2Fkartenn.example.org%2Flogin
+```
+
+and in `.env`, the secret itself, not its digest:
+`KARTENN_OIDC_CLIENT_SECRET=<the secret>`.
+
+Authelia keeps email and name out of the ID token: Kartenn reads them from
+UserInfo, no claims policy is needed. It announces no
+`end_session_endpoint`, hence `KARTENN_OIDC_LOGOUT_URL`, whose `rd` must be
+in a domain of Authelia's session cookies.
+
+### Backups
+
+Back up the `/data` volume, and the encryption key apart:
+
+- `kartenn.db` with its `kartenn.db-wal` and `kartenn.db-shm` files:
+  SQLite in WAL mode keeps the last commits in `-wal` until a checkpoint,
+  so a copy of `kartenn.db` alone may lack them.
+- `attachments/`, the encrypted files of the cards.
+- `KARTENN_ENCRYPTION_KEY`, in a password manager rather than with the
+  backups: a backup does not open without its key, and whoever holds both
+  reads every code. For the same reason, keep `.env` out of the backups.
+
+Copy the volume while Kartenn is stopped, so that the database and the
+attachments match, into a directory outside the one of `compose.yaml`,
+such as `/var/backups/kartenn`:
+
+```sh
+docker compose stop kartenn
+docker run --rm -v kartenn_kartenn-data:/data:ro -v /var/backups/kartenn:/backup \
+  busybox tar czf /backup/kartenn-2026-12-12.tar.gz -C /data .
+docker compose start kartenn
+```
+
+A snapshot of the filesystem that holds the volume (ZFS, Btrfs, LVM) works
+too while it runs. To restore an archive, in a new, empty volume (the
+archive keeps the owner of the files, the user 65532 of the image):
+
+```sh
+docker compose down
+docker volume rm kartenn_kartenn-data
+docker compose create
+docker run --rm -v kartenn_kartenn-data:/data -v /var/backups/kartenn:/backup:ro \
+  busybox tar xzf /backup/kartenn-2026-12-12.tar.gz -C /data
+docker compose up -d
+```
+
+Start it with the key that was current when the backup was taken. A backup
+taken during a key rotation, after the new key was set and before
+`rotate-key` completed, holds codes under both keys: start it with the new
+key in `KARTENN_ENCRYPTION_KEY` and the old one in
+`KARTENN_ENCRYPTION_OLD_KEYS`, then run the rotation to its end.
+
+### Upgrades
+
+Releases follow [semantic versioning](https://semver.org), and the image
+is tagged with the version (`0.9.0`), its minor (`0.9`), its major (`0`)
+and `latest`. The example follows the major tag: new features and fixes,
+no breaking change. Read the [changelog](CHANGELOG.md) before moving to a
+new major.
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+At start, Kartenn applies the migrations its database lacks, each in a
+transaction, and logs `migration applied` for each. There is no way back: an
+older Kartenn refuses to start on a migrated database (`was it
+downgraded?`). Back up before upgrading to be able to return to the
+previous version.
+
+To change the encryption key, see [Encryption key](#encryption-key).
 
 ## Configuration
 
@@ -42,35 +273,14 @@ one is invalid or a required one is missing.
 | `KARTENN_ENCRYPTION_KEY` | required once cards exist | 32 random bytes in standard base64, which encrypt the card codes: `openssl rand -base64 32` |
 | `KARTENN_ENCRYPTION_OLD_KEYS` | none | During a key rotation, the previous keys, comma-separated |
 
-### Login
-
-Users log in with an OpenID Connect provider (Authelia, Keycloak,
-Authentik...): register a confidential client with the redirect URI
-`<KARTENN_BASE_URL>/auth/callback`, the authorization code flow with PKCE
-(S256), `client_secret_basic` and the scopes `openid email profile`. An account
-is created at the first login; who may log in is the provider's decision.
-
-`KARTENN_OIDC_ISSUER` must be exactly the `issuer` of the provider's
-`/.well-known/openid-configuration`, trailing slash included or not: with any
-difference, every login fails with a 502 and the log names both values.
-Email and name come from the ID token, or from the UserInfo endpoint when the
-ID token lacks them (Authelia 4.39 and later). When the provider announces an
-`end_session_endpoint`, logging out of Kartenn logs out there too: register
-`<KARTENN_BASE_URL>/login` as post-logout redirect URI. Otherwise logout sends
-the browser to `KARTENN_OIDC_LOGOUT_URL` when set, such as Authelia's (4.39 has
-no `end_session_endpoint`):
-`https://auth.example.org/logout?rd=https%3A%2F%2Fkartenn.example.org%2Flogin`.
-This ends the provider's single sign-on session, so it logs the user out of
-every application that uses it, not only Kartenn. Without it, the session at
-the provider stays open, and the logged out page says so.
-
 ### Encryption key
 
 Card numbers, PINs and barcode values are encrypted in the database with
 AES-256-GCM under `KARTENN_ENCRYPTION_KEY`; only the last 4 characters of a
 number of 8 or more stay readable. Attachments (PDF, PNG, JPEG or WebP, 10
 MB at most, 10 per card) are encrypted the same way in
-`KARTENN_DATA_DIR/attachments`: back that directory up with the database.
+`KARTENN_DATA_DIR/attachments`, backed up with the database (see
+[Backups](#backups)).
 The keys of the devices that receive notifications, and the
 private VAPID key that signs them, are encrypted too.
 Without the key, Kartenn starts but refuses to create
@@ -81,10 +291,10 @@ backups.
 To change the key:
 
 1. Set `KARTENN_ENCRYPTION_KEY` to a new key and `KARTENN_ENCRYPTION_OLD_KEYS`
-   to the current one, then restart: Kartenn reads with both keys and
+   to the current one (in `.env` with the example), then restart: Kartenn reads with both keys and
    encrypts with the new one.
 2. Run `kartenn rotate-key` with the same environment, such as
-   `docker exec kartenn /usr/local/bin/kartenn rotate-key`: it encrypts
+   `docker compose exec kartenn /usr/local/bin/kartenn rotate-key`: it encrypts
    every code, attachment and notification key again with the new key.
 3. Remove `KARTENN_ENCRYPTION_OLD_KEYS` and restart.
 
