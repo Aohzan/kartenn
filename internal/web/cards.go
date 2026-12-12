@@ -61,6 +61,17 @@ type cardPage struct {
 	Duplicates []card.Card
 	// Members counts the members of the card's wallet.
 	Members int
+	// Capped is the amount recorded by a spending above the balance, which
+	// the page tells about.
+	Capped int64
+	// Transactions are the spending of a gift card, most recent first.
+	Transactions []transactionView
+}
+
+// transactionView is a spending with the avatar of who recorded it.
+type transactionView struct {
+	card.Transaction
+	Avatar avatar
 }
 
 // cardFields are the values of the card form, as typed.
@@ -130,14 +141,6 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		page.Cards = append(page.Cards, v)
 	}
 	s.render(w, r, http.StatusOK, "home", page)
-}
-
-// Value is what the card is worth at the checkout, in cents.
-func (v cardView) Value() int64 {
-	if v.Kind == card.Loyalty {
-		return 0
-	}
-	return v.FaceValue
 }
 
 // newCardView computes the color and the expiry of a card, in the time
@@ -223,6 +226,24 @@ func (s *Server) card(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.Members = len(wl.Members)
+	if c.Kind == card.Gift {
+		list, err := s.opts.Cards.Transactions(ctx, user.ID, c.ID)
+		if err != nil {
+			s.cardError(w, r, err)
+			return
+		}
+		l := s.locale(r)
+		capped, _ := parseID(r.URL.Query().Get("capped"))
+		for _, t := range list {
+			if t.ID == capped {
+				page.Capped = t.Amount
+			}
+			name := displayName(l, wallet.Person{Name: t.CreatedByName})
+			page.Transactions = append(page.Transactions, transactionView{
+				Transaction: t, Avatar: newAvatar(name, t.CreatedBy, t.CreatedBy == user.ID),
+			})
+		}
+	}
 	s.render(w, r, http.StatusOK, "card", page)
 }
 
@@ -402,6 +423,11 @@ func (s *Server) cardError(w http.ResponseWriter, r *http.Request, err error) {
 		s.renderError(w, r, http.StatusNotFound)
 	case errors.Is(err, card.ErrNotAllowed):
 		s.renderErrorPage(w, r, cardDeletePage)
+	case errors.Is(err, card.ErrKind):
+		// A request the pages of this card do not offer.
+		s.renderError(w, r, http.StatusNotFound)
+	case errors.Is(err, card.ErrArchived):
+		s.renderErrorPage(w, r, cardArchivedPage)
 	default:
 		s.serverError(w, r, err)
 	}

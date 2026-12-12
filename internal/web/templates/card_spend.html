@@ -1,0 +1,34 @@
+{{define "title"}}{{.L.T "spend.page_title" .Data.Card.Brand}}{{end}}
+{{define "main"}}{{$card := .Data.Card}}{{$e := .Data.Errors}}
+<section class="spend-page">
+<div class="spend-head">
+<a class="round-button" href="/cards/{{$card.ID}}" aria-label="{{.L.T "common.cancel"}}" title="{{.L.T "common.cancel"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+<h1 class="spend-title"><span class="brand-swatch brand-{{$card.Color}}" aria-hidden="true"></span>{{.L.T "spend.title" $card.Brand}}</h1>
+</div>
+{{with .Data.Notice}}<p class="alert" role="alert">{{$.L.T .}}</p>
+<a class="button" href="/cards/{{$card.ID}}">{{$.L.T "spend.back"}}</a>
+{{else}}
+<form class="spend-form" method="post" action="/cards/{{$card.ID}}/transactions" data-keypad data-balance="{{$card.Balance}}" data-lang="{{.L.Lang}}" data-decimal="{{.L.T "format.decimal"}}" data-after="{{.L.T "spend.after" "%s"}}" data-over="{{.L.T "spend.over" "%s"}}">
+<label class="visually-hidden" for="amount">{{.L.T "spend.amount"}}</label>
+<input class="spend-amount amount" id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off" required value="{{.Data.Amount}}" placeholder="{{.L.T "spend.amount.placeholder"}}"{{with index $e "amount"}} aria-invalid="true" aria-describedby="amount-error"{{end}}>
+<p class="spend-after" id="spend-after" aria-live="polite">{{.L.T "spend.balance" (.L.Money $card.Balance)}}</p>
+{{with index $e "amount"}}<p class="field-error" id="amount-error">{{$.L.T .}}</p>{{end}}
+<label class="field-label" for="note">{{.L.T "spend.note"}}</label>
+<input class="field" id="note" name="note" type="text" maxlength="200" autocomplete="off" value="{{.Data.Note}}" placeholder="{{.L.T "spend.note.placeholder"}}"{{with index $e "note"}} aria-invalid="true" aria-describedby="note-error"{{end}}>
+{{with index $e "note"}}<p class="field-error" id="note-error">{{$.L.T .}}</p>{{end}}
+<div class="spend-options">
+<label class="field-label" for="on">{{.L.T "spend.on"}}</label>
+<input class="field spend-date" id="on" name="on" type="date" required value="{{.Data.On}}"{{with index $e "on"}} aria-invalid="true" aria-describedby="on-error"{{end}}>
+<button class="choice" type="button" data-fill hidden>{{.L.T "spend.all"}}</button>
+</div>
+{{with index $e "on"}}<p class="field-error" id="on-error">{{$.L.T .}}</p>{{end}}
+<div class="keypad" hidden>
+{{range .Data.Keys}}<button class="key amount" type="button" data-key="{{.}}">{{.}}</button>
+{{end}}<button class="key" type="button" data-key="back" aria-label="{{.L.T "spend.erase"}}" title="{{.L.T "spend.erase"}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6z"/><path d="M13 10l4 4M17 10l-4 4"/></svg></button>
+</div>
+<button class="action-main" type="submit">{{.L.T "spend.submit"}}</button>
+</form>
+<script src="{{asset "js/keypad.js"}}" defer></script>
+{{end}}
+</section>
+{{end}}

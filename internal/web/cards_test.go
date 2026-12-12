@@ -314,15 +314,21 @@ func TestCardsWithoutEncryptionKey(t *testing.T) {
 // cardRequest is a request of a card route.
 type cardRequest struct{ method, target string }
 
-// cardRoutes are the routes of a card, without the form ones.
-func cardRoutes(id int64) []cardRequest {
+// cardRoutes are the routes of a card and of its transaction, without the
+// form ones.
+func cardRoutes(id, transaction int64) []cardRequest {
 	p := cardPath(id)
 	return []cardRequest{
 		{http.MethodGet, p},
 		{http.MethodGet, p + "/edit"},
 		{http.MethodGet, p + "/delete"},
+		{http.MethodGet, p + "/spend"},
 		{http.MethodPost, p + "/archive"},
 		{http.MethodPost, p + "/unarchive"},
+		{http.MethodPost, p + "/transactions"},
+		{http.MethodPost, fmt.Sprintf("%s/transactions/%d/delete", p, transaction)},
+		{http.MethodPost, p + "/use"},
+		{http.MethodPost, p + "/unuse"},
 		{http.MethodPost, p + "/delete"},
 	}
 }
@@ -346,10 +352,14 @@ func TestCardAuthorization(t *testing.T) {
 	bob.join(alice.invite(foyer))
 	id := alice.createCard(giftForm(foyer))
 	evePersonal := a.personalID(t, "Eve")
+	mustSee(t, bob.post(cardPath(id)+"/transactions", url.Values{"amount": {"5"}, "on": {"2026-12-01"}}), cardPath(id))
+	transaction := a.transactionID(t, id)
 
 	edit := giftForm(foyer)
 	edit.Set("version", "1")
-	routes := append(cardRoutes(id), cardRequest{http.MethodPost, cardPath(id)})
+	edit.Set("amount", "1")
+	edit.Set("on", "2026-12-01")
+	routes := append(cardRoutes(id, transaction), cardRequest{http.MethodPost, cardPath(id)})
 	for _, r := range routes {
 		if rec := send(eve, r, edit); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "Page introuvable") {
 			t.Errorf("non-member %s %s: %d, want 404", r.method, r.target, rec.Code)
@@ -368,11 +378,18 @@ func TestCardAuthorization(t *testing.T) {
 			t.Errorf("member %s %s: %d, want 403", r.method, r.target, rec.Code)
 		}
 	}
-	var version int
-	var walletID int64
-	if err := a.db.QueryRowContext(t.Context(), "SELECT version, wallet_id FROM cards WHERE id = $1", id).Scan(&version, &walletID); err != nil ||
-		version != 1 || walletID != foyer {
-		t.Errorf("the card changed: version %d, wallet %d (%v)", version, walletID, err)
+	var (
+		version, transactions int
+		walletID              int64
+	)
+	if err := a.db.QueryRowContext(t.Context(), "SELECT version, wallet_id, (SELECT count(*) FROM transactions) FROM cards WHERE id = $1", id).
+		Scan(&version, &walletID, &transactions); err != nil || version != 1 || walletID != foyer || transactions != 1 {
+		t.Errorf("the card changed: version %d, wallet %d, %d transactions (%v)", version, walletID, transactions, err)
+	}
+	// A transaction of another card is not found through this one.
+	other := alice.createCard(giftForm(foyer))
+	if rec := alice.post(fmt.Sprintf("%s/transactions/%d/delete", cardPath(other), transaction), nil); rec.Code != http.StatusNotFound {
+		t.Errorf("transaction through another card: %d, want 404", rec.Code)
 	}
 	// Unknown and malformed ids are not found either.
 	for _, target := range []string{"/cards/9999", "/cards/0", "/cards/abc", "/cards/01", "/cards/9999/edit"} {
@@ -403,6 +420,7 @@ func TestCardPagesHaveNoInlineScriptOrStyle(t *testing.T) {
 		"new":    alice.page("/cards/new"),
 		"edit":   alice.page(cardPath(id) + "/edit"),
 		"delete": alice.page(cardPath(id) + "/delete"),
+		"spend":  alice.page(cardPath(id) + "/spend"),
 	}
 	for name, body := range pages {
 		for _, bad := range []string{"<script>", "<style", " style=", " onclick=", " onload="} {
@@ -442,6 +460,12 @@ func TestCardMessagesAreKnown(t *testing.T) {
 	for _, p := range card.Problems {
 		keys = append(keys, "cards.invalid."+p)
 	}
+	for _, p := range card.SpendProblems {
+		keys = append(keys, "spend.invalid."+p)
+	}
+	for _, key := range spendNotices {
+		keys = append(keys, key)
+	}
 	for _, k := range card.Kinds {
 		keys = append(keys, "cards.kind."+string(k))
 	}
@@ -476,5 +500,169 @@ func TestParseAmount(t *testing.T) {
 	}
 	if groupCode(testNumber) != "1234 5678 9012 3456 789" || groupCode("") != "" {
 		t.Errorf("groupCode = %q", groupCode(testNumber))
+	}
+}
+
+// transactionID returns the id of the last transaction of a card.
+func (a *app) transactionID(t *testing.T, cardID int64) int64 {
+	t.Helper()
+	var id int64
+	if err := a.db.QueryRowContext(t.Context(), "SELECT max(id) FROM transactions WHERE card_id = $1", cardID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestSpendOnAGiftCard(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	id := alice.createCard(giftForm(a.personalID(t, "Alice")))
+	if page := alice.page(cardPath(id)); !strings.Contains(page, fmt.Sprintf(`href="/cards/%d/spend"`, id)) ||
+		!strings.Contains(page, "Carte ajoutée") || !strings.Contains(page, "+30,00\u00a0€") {
+		t.Errorf("card page without the spending link or the history:\n%s", page)
+	}
+
+	form := alice.page(cardPath(id) + "/spend")
+	for _, want := range []string{
+		"<title>Dépense · Ikea · Kartenn</title>", `data-balance="3000"`, `value="2026-12-01"`, "Solde : 30,00\u00a0€",
+		`data-after="Solde après : %s"`, `data-decimal=","`, `placeholder="0,00"`, `<div class="keypad" hidden>`, `data-key="00"`, `/js/keypad.js" defer></script>`,
+	} {
+		if !strings.Contains(form, want) {
+			t.Errorf("spending page without %q:\n%s", want, form)
+		}
+	}
+
+	mustSee(t, alice.post(cardPath(id)+"/transactions", url.Values{"amount": {"17,60"}, "on": {"2026-11-28"}, "note": {"Chaussures de rando"}}), cardPath(id))
+	page := alice.page(cardPath(id))
+	for _, want := range []string{"12,40\u00a0€", "Chaussures de rando", "28/11/2026 · Alice", "−17,60\u00a0€", `value="1240"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("card page without %q:\n%s", want, page)
+		}
+	}
+	if home := alice.page("/"); !strings.Contains(home, "12,40\u00a0€") {
+		t.Errorf("home without the balance:\n%s", home)
+	}
+
+	for name, form := range map[string]url.Values{
+		"no amount":   {"amount": {""}, "on": {"2026-11-28"}},
+		"zero":        {"amount": {"0"}, "on": {"2026-11-28"}},
+		"bad amount":  {"amount": {"abc"}, "on": {"2026-11-28"}},
+		"no date":     {"amount": {"5"}, "on": {""}},
+		"long note":   {"amount": {"5"}, "on": {"2026-11-28"}, "note": {strings.Repeat("x", 201)}},
+		"bad date":    {"amount": {"5"}, "on": {"28/11/2026"}},
+		"early date":  {"amount": {"5"}, "on": {"1999-12-31"}},
+		"three cents": {"amount": {"1,234"}, "on": {"2026-11-28"}},
+	} {
+		if rec := alice.post(cardPath(id)+"/transactions", form); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `class="field-error"`) {
+			t.Errorf("%s: %d\n%s", name, rec.Code, rec.Body)
+		}
+	}
+
+	// More than the balance spends the balance, and the card page says so.
+	rec := alice.post(cardPath(id)+"/transactions", url.Values{"amount": {"50"}, "on": {"2026-12-01"}})
+	capped := fmt.Sprintf("%s?capped=%d", cardPath(id), a.transactionID(t, id))
+	mustSee(t, rec, capped)
+	page = alice.page(capped)
+	if !strings.Contains(page, "−12,40\u00a0€") || strings.Contains(page, "/spend") || !strings.Contains(page, "seuls 12,40\u00a0€ ont été débités") {
+		t.Errorf("spent card page:\n%s", page)
+	}
+	if page := alice.page(cardPath(id)); strings.Contains(page, "ont été débités") {
+		t.Errorf("the card page tells about the capped spending again:\n%s", page)
+	}
+	if home := alice.page("/"); !strings.Contains(home, "Carte épuisée") || !strings.Contains(home, "stack-card-off") {
+		t.Errorf("home without the spent card:\n%s", home)
+	}
+	if page := alice.page(cardPath(id) + "/spend"); !strings.Contains(page, "Cette carte n’a plus de solde") || strings.Contains(page, "data-keypad") {
+		t.Errorf("spending page of a spent card:\n%s", page)
+	}
+	if rec := alice.post(cardPath(id)+"/transactions", url.Values{"amount": {"1"}, "on": {"2026-12-01"}}); rec.Code != http.StatusConflict {
+		t.Errorf("spend a spent card: %d, want 409", rec.Code)
+	}
+
+	// Deleting the last spending gives the balance back.
+	mustSee(t, alice.post(fmt.Sprintf("%s/transactions/%d/delete", cardPath(id), a.transactionID(t, id)), nil), cardPath(id))
+	if page := alice.page(cardPath(id)); !strings.Contains(page, "12,40\u00a0€") || strings.Contains(page, "−12,40") {
+		t.Errorf("after deleting the spending:\n%s", page)
+	}
+	// A face value below the spending is refused.
+	edit := giftForm(a.personalID(t, "Alice"))
+	edit.Set("face_value", "10")
+	edit.Set("version", "1")
+	if rec := alice.post(cardPath(id), edit); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "déjà été dépensé") {
+		t.Errorf("face value below the spending: %d\n%s", rec.Code, rec.Body)
+	}
+	transaction := a.transactionID(t, id)
+	deleteTransaction := fmt.Sprintf("%s/transactions/%d/delete", cardPath(id), transaction)
+	if page := alice.page(cardPath(id)); !strings.Contains(page, `aria-label="Supprimer la dépense de 17,60`+"\u00a0"+`€ du 28/11/2026"`) {
+		t.Errorf("delete button without its spending:\n%s", page)
+	}
+	// An archived card is not spent, and keeps its history.
+	mustSee(t, alice.post(cardPath(id)+"/archive", nil), cardPath(id))
+	if rec := alice.post(cardPath(id)+"/transactions", url.Values{"amount": {"1"}, "on": {"2026-12-01"}}); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "désarchivez-la") {
+		t.Errorf("spend an archived card: %d\n%s", rec.Code, rec.Body)
+	}
+	if page := alice.page(cardPath(id)); strings.Contains(page, deleteTransaction) || !strings.Contains(page, "Chaussures de rando") {
+		t.Errorf("archived card page offers to delete a spending:\n%s", page)
+	}
+	if rec := alice.post(deleteTransaction, nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Carte archivée") {
+		t.Errorf("delete a spending of an archived card: %d\n%s", rec.Code, rec.Body)
+	}
+	// Its form still edits it.
+	alice.page(cardPath(id) + "/edit")
+	var version int
+	if err := a.db.QueryRowContext(t.Context(), "SELECT version FROM cards WHERE id = $1", id).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	edit = giftForm(a.personalID(t, "Alice"))
+	edit.Set("brand", "Ikea Rennes")
+	edit.Set("version", fmt.Sprint(version))
+	mustSee(t, alice.post(cardPath(id), edit), cardPath(id))
+	if page := alice.page(cardPath(id)); !strings.Contains(page, "Ikea Rennes") || !strings.Contains(page, "/unarchive") {
+		t.Errorf("edited archived card:\n%s", page)
+	}
+}
+
+func TestUseAVoucher(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	form := giftForm(a.personalID(t, "Alice"))
+	form.Set("kind", "voucher")
+	form.Set("brand", "Wonderbox")
+	form.Set("label", "Séjour pour deux")
+	id := alice.createCard(form)
+	if page := alice.page(cardPath(id)); !strings.Contains(page, fmt.Sprintf(`action="/cards/%d/use"`, id)) || strings.Contains(page, "/spend") {
+		t.Errorf("voucher page:\n%s", page)
+	}
+	if rec := alice.do(http.MethodGet, cardPath(id)+"/spend", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("spending page of a voucher: %d, want 404", rec.Code)
+	}
+	if rec := alice.post(cardPath(id)+"/transactions", url.Values{"amount": {"1"}, "on": {"2026-12-01"}}); rec.Code != http.StatusNotFound {
+		t.Errorf("spend a voucher: %d, want 404", rec.Code)
+	}
+	mustSee(t, alice.post(cardPath(id)+"/use", nil), cardPath(id))
+	if page := alice.page(cardPath(id)); !strings.Contains(page, "utilisé le 01/12/2026") || !strings.Contains(page, "/unuse") {
+		t.Errorf("used voucher page:\n%s", page)
+	}
+	if home := alice.page("/"); !strings.Contains(home, "Bon utilisé") || !strings.Contains(home, "0,00\u00a0€") {
+		t.Errorf("home with a used voucher:\n%s", home)
+	}
+	mustSee(t, alice.post(cardPath(id)+"/unuse", nil), cardPath(id))
+	if home := alice.page("/"); strings.Contains(home, "Bon utilisé") || !strings.Contains(home, "30,00\u00a0€") {
+		t.Errorf("home with the voucher back:\n%s", home)
+	}
+	// An archived voucher stays as it is.
+	mustSee(t, alice.post(cardPath(id)+"/archive", nil), cardPath(id))
+	for _, action := range []string{"/use", "/unuse"} {
+		if rec := alice.post(cardPath(id)+action, nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Carte archivée") {
+			t.Errorf("%s on an archived voucher: %d", action, rec.Code)
+		}
+	}
+	// Only vouchers are used.
+	gift := alice.createCard(giftForm(a.personalID(t, "Alice")))
+	if rec := alice.post(cardPath(gift)+"/use", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("use a gift card: %d, want 404", rec.Code)
 	}
 }
