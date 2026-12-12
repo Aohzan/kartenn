@@ -20,6 +20,7 @@ import (
 
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/card"
+	"github.com/Aohzan/kartenn/internal/catalog"
 	"github.com/Aohzan/kartenn/internal/i18n"
 	"github.com/Aohzan/kartenn/internal/wallet"
 )
@@ -32,8 +33,8 @@ type Pinger interface {
 	PingContext(ctx context.Context) error
 }
 
-// Options configure the Server. I18n, Users, Wallets, Cards and OIDC are
-// required.
+// Options configure the Server. I18n, Users, Wallets, Cards, Catalog and
+// OIDC are required.
 type Options struct {
 	Version string
 	BaseURL *url.URL
@@ -46,6 +47,8 @@ type Options struct {
 	Wallets *wallet.Store
 	// Cards keeps the cards.
 	Cards *card.Store
+	// Catalog keeps the brands.
+	Catalog *catalog.Store
 	// OIDC logs the users in.
 	OIDC *auth.OIDC
 	// TimeZone is the time zone of the dates shown, UTC when nil.
@@ -90,8 +93,8 @@ var errorPages = map[int]errorPage{
 
 // New parses the embedded templates and indexes the static files.
 func New(opts Options) (*Server, error) {
-	if opts.I18n == nil || opts.Users == nil || opts.Wallets == nil || opts.Cards == nil || opts.OIDC == nil {
-		return nil, errors.New("web: the i18n bundle, the user, wallet and card stores and the OIDC client are required")
+	if opts.I18n == nil || opts.Users == nil || opts.Wallets == nil || opts.Cards == nil || opts.Catalog == nil || opts.OIDC == nil {
+		return nil, errors.New("web: the i18n bundle, the user, wallet, card and catalog stores and the OIDC client are required")
 	}
 	static, err := fs.Sub(embedded, "static")
 	if err != nil {
@@ -115,6 +118,11 @@ func New(opts Options) (*Server, error) {
 		"group": groupCode,
 		// neg negates an amount: {{.L.Money (neg .Amount)}}.
 		"neg": func(n int64) int64 { return -n },
+		// brand is the class of an element in the color of a brand:
+		// {{brand .BrandID}}.
+		"brand": brandClass,
+		// monogram stands for a brand without a logo.
+		"monogram": monogram,
 	}
 	if s.pages, err = parsePages(embedded, funcs); err != nil {
 		return nil, err
@@ -193,6 +201,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /cards/{id}/attachments", s.requireUser(s.attach))
 	mux.HandleFunc("GET /cards/{id}/attachments/{attachment}", s.requireUser(s.attachment))
 	mux.HandleFunc("POST /cards/{id}/attachments/{attachment}/delete", s.requireUser(s.deleteAttachment))
+	mux.HandleFunc("GET /brands.css", s.requireUser(s.brandStyles))
+	mux.HandleFunc("GET /brands", s.requireUser(s.brands))
+	mux.HandleFunc("POST /brands", s.requireUser(s.createBrand))
+	mux.HandleFunc("GET /brands/new", s.requireUser(s.newBrand))
+	mux.HandleFunc("GET /brands/{id}", s.requireUser(s.brand))
+	mux.HandleFunc("POST /brands/{id}", s.requireUser(s.updateBrand))
+	mux.HandleFunc("GET /brands/{id}/edit", s.requireUser(s.editBrand))
+	mux.HandleFunc("POST /brands/{id}/delete", s.requireUser(s.deleteBrand))
+	mux.HandleFunc("GET /brands/{id}/logo", s.requireUser(s.logo))
+	mux.HandleFunc("POST /brands/{id}/logo", s.requireUser(s.setLogo))
+	mux.HandleFunc("GET /brands/{id}/logo/delete", s.requireUser(s.confirmDeleteLogo))
+	mux.HandleFunc("POST /brands/{id}/logo/delete", s.requireUser(s.deleteLogo))
 	mux.HandleFunc("GET /invites/{token}", s.requireUser(s.invite))
 	mux.HandleFunc("POST /invites/{token}", s.requireUser(s.joinWallet))
 

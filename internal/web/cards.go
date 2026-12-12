@@ -3,7 +3,6 @@ package web
 import (
 	"errors"
 	"fmt"
-	"hash/fnv"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -13,13 +12,11 @@ import (
 
 	"github.com/Aohzan/kartenn/internal/barcode"
 	"github.com/Aohzan/kartenn/internal/card"
+	"github.com/Aohzan/kartenn/internal/catalog"
 	"github.com/Aohzan/kartenn/internal/wallet"
 )
 
 const (
-	// brandColors is the number of brand-N classes of app.css: the color
-	// of a card, until the brands have their own.
-	brandColors = 8
 	// expiresSoon is how many days before its expiry a card is flagged.
 	expiresSoon = 30
 	// dateLayout is the value of the date inputs.
@@ -32,8 +29,6 @@ var cardDeletePage = errorPage{http.StatusForbidden, "error.card_delete.title", 
 // cardView is a card with what its pages compute for display.
 type cardView struct {
 	card.Card
-	// Color is the N of the brand-N class.
-	Color int
 	// Days counts the days left before the expiry, negative once expired.
 	Days    int
 	Expired bool
@@ -91,6 +86,8 @@ type cardFormPage struct {
 	Card    *card.Card
 	Fields  cardFields
 	Wallets []wallet.Wallet
+	// Brands are the brands the brand field proposes.
+	Brands  []catalog.Brand
 	Kinds   []card.Kind
 	Formats []barcode.Format
 	// Errors are the catalog keys of the invalid fields, by field.
@@ -151,7 +148,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 // newCardView computes the color and the expiry of a card, in the time
 // zone of the instance.
 func (s *Server) newCardView(c card.Card) cardView {
-	v := cardView{Card: c, Color: brandColor(c.Brand)}
+	v := cardView{Card: c}
 	if c.HasExpiry() {
 		y, m, d := s.now().In(s.opts.TimeZone).Date()
 		today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
@@ -162,15 +159,9 @@ func (s *Server) newCardView(c card.Card) cardView {
 	return v
 }
 
-// brandColor picks a color for a brand from its name.
-func brandColor(brand string) int {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(strings.ToLower(strings.TrimSpace(brand))))
-	return int(h.Sum32() % brandColors)
-}
-
 // newCard serves GET /cards/new: the form of a new card, in the wallet of
-// ?wallet=<id> and of the kind of ?kind=, when given.
+// ?wallet=<id>, of the kind of ?kind= and of the brand of ?brand=<id>,
+// when given.
 func (s *Server) newCard(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r.Context())
 	wallets, err := s.opts.Wallets.List(r.Context(), user.ID)
@@ -181,6 +172,17 @@ func (s *Server) newCard(w http.ResponseWriter, r *http.Request) {
 	fields := cardFields{Kind: string(card.Gift), BarcodeFormat: string(card.DefaultBarcode)}
 	if k := card.Kind(r.URL.Query().Get("kind")); k.Valid() {
 		fields.Kind = string(k)
+	}
+	if id, ok := parseID(r.URL.Query().Get("brand")); ok {
+		b, err := s.opts.Catalog.Brand(r.Context(), id)
+		if err != nil {
+			s.catalogError(w, r, err)
+			return
+		}
+		fields.Brand = b.Name
+		if b.BarcodeFormat != barcode.None {
+			fields.BarcodeFormat = string(b.BarcodeFormat)
+		}
 	}
 	if id, ok := parseID(r.URL.Query().Get("wallet")); ok && containsWallet(wallets, id) {
 		fields.Wallet = strconv.FormatInt(id, 10)
@@ -366,6 +368,12 @@ func (s *Server) cardFormError(w http.ResponseWriter, r *http.Request, c *card.C
 
 func (s *Server) renderCardForm(w http.ResponseWriter, r *http.Request, status int, page cardFormPage) {
 	page.Kinds, page.Formats, page.Enabled = card.Kinds, barcode.Formats, s.opts.Cards.Enabled()
+	brands, err := s.opts.Catalog.Brands(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	page.Brands = brands
 	if page.Card != nil && !page.Card.CanDelete {
 		// Only its creator and the owners move a card: offer its wallet only.
 		page.Wallets = slices.DeleteFunc(page.Wallets, func(w wallet.Wallet) bool { return w.ID != page.Card.WalletID })

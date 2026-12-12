@@ -1,0 +1,33 @@
+{{define "title"}}{{.L.T "brands.show.page_title" .Data.Brand.Name}}{{end}}
+{{define "main"}}{{$b := .Data.Brand}}
+<article class="card-page">
+<header class="card-hero {{brand $b.ID}}">
+<div class="hero-bar">
+<a class="hero-button" href="/brands" aria-label="{{.L.T "brands.back"}}" title="{{.L.T "brands.back"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+<h1 class="hero-title">{{$b.Name}}</h1>
+<a class="hero-button" href="/brands/{{$b.ID}}/edit" aria-label="{{.L.T "brands.edit"}}" title="{{.L.T "brands.edit"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></a>
+</div>
+{{if $b.HasLogo}}<img class="hero-logo" src="/brands/{{$b.ID}}/logo?v={{$b.Version}}" alt="{{.L.T "brands.logo.alt" $b.Name}}" width="72" height="72">{{end}}
+<p class="hero-sub">{{.L.T "brands.barcode" (.L.T (printf "barcode.%s" $b.BarcodeFormat))}}</p>
+</header>
+<div class="card-body">
+{{with .Data.Error}}<p class="alert" role="alert">{{$.L.T .}}</p>{{end}}
+<div class="card-actions">
+<a class="action-main" href="/cards/new?brand={{$b.ID}}">{{.L.T "brands.add_card"}}</a>
+</div>
+<h2 class="history-title">{{.L.T "brands.logo"}}</h2>
+{{if $b.HasLogo}}<a class="button-ghost" href="/brands/{{$b.ID}}/logo/delete">{{.L.T "brands.logo.delete"}}</a>{{end}}
+<form class="file-form" method="post" action="/brands/{{$b.ID}}/logo" enctype="multipart/form-data">
+<label class="field-label" for="file">{{if $b.HasLogo}}{{.L.T "brands.logo.replace"}}{{else}}{{.L.T "brands.logo.add"}}{{end}}</label>
+<input class="field" id="file" name="file" type="file" accept="image/png,image/jpeg" required aria-describedby="file-hint">
+<p class="field-hint" id="file-hint">{{.L.T "brands.logo.hint" (.L.Size .Data.MaxLogoSize) .Data.MaxLogoSide}}</p>
+<button class="button" type="submit">{{.L.T "brands.logo.upload"}}</button>
+</form>
+<p class="card-meta">{{.L.T "brands.shared"}}</p>
+{{if .Data.Use.InUse}}<p class="card-meta">{{.L.N "brands.use.cards" .Data.Use.Cards}} {{.L.T "brands.use.kept"}}</p>
+{{else}}<div class="card-links">
+<form method="post" action="/brands/{{$b.ID}}/delete"><button class="button-ghost" type="submit">{{.L.T "brands.delete"}}</button></form>
+</div>{{end}}
+</div>
+</article>
+{{end}}

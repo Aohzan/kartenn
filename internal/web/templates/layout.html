@@ -11,6 +11,7 @@
 <link rel="preload" href="{{asset "fonts/geist.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{asset "fonts/bricolage-grotesque.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{asset "css/app.css"}}">
+{{if .User}}<link rel="stylesheet" href="/brands.css">{{end}}
 <link rel="icon" href="{{asset "icons/favicon.svg"}}" type="image/svg+xml">
 {{if .User}}<script src="{{asset "js/copy.js"}}" defer></script>{{end}}
 </head>
@@ -24,6 +25,7 @@
 {{if .User}}
 <nav class="tabbar" aria-label="{{.L.T "nav.label"}}">
 <a class="tab" href="/"{{if or (eq .Page "home") (eq .Page "card") (eq .Page "card_delete") (eq .Page "card_spend")}} aria-current="page"{{end}}>{{.L.T "nav.cards"}}</a>
+<a class="tab" href="/brands"{{if or (eq .Page "brands") (eq .Page "brand") (eq .Page "brand_form")}} aria-current="page"{{end}}>{{.L.T "nav.brands"}}</a>
 <a class="tab" href="/wallets"{{if or (eq .Page "wallets") (eq .Page "wallet_new") (eq .Page "wallet_leave") (eq .Page "wallet_delete")}} aria-current="page"{{end}}>{{.L.T "nav.sharing"}}</a>
 <a class="tab-add" href="/cards/new" aria-label="{{.L.T "cards.new.title"}}" title="{{.L.T "cards.new.title"}}"{{if eq .Page "card_form"}} aria-current="page"{{end}}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
 </nav>
@@ -42,3 +44,5 @@
 </body>
 </html>
 {{end}}
+{{/* The logo of a brand, or its monogram, in its color. */}}
+{{define "brand-tile"}}<span class="brand-tile {{brand .ID}}" aria-hidden="true">{{if .HasLogo}}<img src="/brands/{{.ID}}/logo?v={{.Version}}" alt="" width="42" height="42">{{else}}{{monogram .Name}}{{end}}</span>{{end}}

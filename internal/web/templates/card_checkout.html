@@ -1,6 +1,6 @@
 {{define "title"}}{{.L.T "checkout.page_title" .Data.Card.Brand}}{{end}}
 {{define "main"}}{{$card := .Data.Card}}{{$s := .Data.Secrets}}
-<article class="checkout brand-{{$card.Color}}" data-checkout>
+<article class="checkout {{brand $card.BrandID}}" data-checkout>
 <div class="checkout-head">
 <a class="checkout-round" href="/cards/{{$card.ID}}" aria-label="{{.L.T "checkout.close"}}" title="{{.L.T "checkout.close"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
 <p class="checkout-pill" data-wake data-awake="{{.L.T "checkout.awake"}}">{{.L.T "checkout.brightness"}}</p>

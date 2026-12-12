@@ -1,0 +1,12 @@
+{{define "title"}}{{.L.T .Data.Title .Data.Name}} · Kartenn{{end}}
+{{define "main"}}
+<section class="form-page">
+<h1 class="page-title">{{.L.T .Data.Title .Data.Name}}</h1>
+<p class="lead">{{.L.T .Data.Text}}</p>
+<form class="form-actions" method="post" action="{{.Data.Action}}">
+{{range $name, $value := .Data.Hidden}}<input type="hidden" name="{{$name}}" value="{{$value}}">
+{{end}}<button class="button button-danger" type="submit">{{.L.T .Data.Submit}}</button>
+<a class="button-ghost" href="{{.Data.Back}}">{{.L.T "common.cancel"}}</a>
+</form>
+</section>
+{{end}}

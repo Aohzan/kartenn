@@ -14,6 +14,7 @@ import (
 
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/card"
+	"github.com/Aohzan/kartenn/internal/catalog"
 	"github.com/Aohzan/kartenn/internal/i18n"
 	"github.com/Aohzan/kartenn/internal/wallet"
 )
@@ -37,11 +38,12 @@ func newServer(t *testing.T, opts Options) *Server {
 	if opts.Version == "" {
 		opts.Version = "test"
 	}
-	if opts.Users == nil || opts.Wallets == nil || opts.Cards == nil {
+	if opts.Users == nil || opts.Wallets == nil || opts.Cards == nil || opts.Catalog == nil {
 		database := newDB(t)
 		opts.Users = auth.NewStore(database, nil)
 		opts.Wallets = wallet.NewStore(database, nil)
 		opts.Cards = card.NewStore(database, nil, nil)
+		opts.Catalog = catalog.NewStore(database, nil)
 	}
 	if opts.OIDC == nil {
 		o, err := auth.NewOIDC(auth.OIDCConfig{

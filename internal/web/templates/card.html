@@ -1,10 +1,10 @@
 {{define "title"}}{{.L.T "cards.page_title" .Data.Card.Brand}}{{end}}
 {{define "main"}}{{$card := .Data.Card}}
 <article class="card-page">
-<header class="card-hero brand-{{$card.Color}}">
+<header class="card-hero {{brand $card.BrandID}}">
 <div class="hero-bar">
 <a class="hero-button" href="/{{if $card.Archived}}?archived=1{{end}}" aria-label="{{.L.T "cards.back"}}" title="{{.L.T "cards.back"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
-<h1 class="hero-title">{{$card.Brand}}{{with $card.Last4}} <span class="code">· •••• {{.}}</span>{{end}}</h1>
+<h1 class="hero-title"><a class="hero-link" href="/brands/{{$card.BrandID}}">{{$card.Brand}}</a>{{with $card.Last4}} <span class="code">· •••• {{.}}</span>{{end}}</h1>
 <a class="hero-button" href="/cards/{{$card.ID}}/edit" aria-label="{{.L.T "cards.edit"}}" title="{{.L.T "cards.edit"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></a>
 </div>
 {{if eq $card.Kind "gift"}}

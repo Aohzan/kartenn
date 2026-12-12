@@ -27,7 +27,7 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, card.MaxFileSize+uploadOverhead)
-	name, data, err := readUpload(r)
+	name, data, err := readUpload(r, card.MaxFileSize)
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):
@@ -59,9 +59,9 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 var errNoFile = errors.New("no file in the form")
 
 // readUpload reads the name and the content of the "file" part of a
-// multipart form, at most card.MaxFileSize + 1 bytes of it: Attach refuses
-// a larger one.
-func readUpload(r *http.Request) (string, []byte, error) {
+// multipart form, at most limit + 1 bytes of it: the stores refuse a
+// larger one.
+func readUpload(r *http.Request, limit int64) (string, []byte, error) {
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return "", nil, err
@@ -78,7 +78,7 @@ func readUpload(r *http.Request) (string, []byte, error) {
 			_ = part.Close()
 			continue
 		}
-		data, err := io.ReadAll(io.LimitReader(part, card.MaxFileSize+1))
+		data, err := io.ReadAll(io.LimitReader(part, limit+1))
 		_ = part.Close()
 		return part.FileName(), data, err
 	}

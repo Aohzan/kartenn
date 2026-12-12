@@ -516,8 +516,8 @@ func TestAWalletWithCardsStays(t *testing.T) {
 	alice := f.user("Alice")
 	foyer := f.shared("Foyer", alice)
 	var card int64
-	if err := f.db.QueryRowContext(ctx,
-		"INSERT INTO cards (wallet_id, kind, brand, archived_at) VALUES ($1, 'loyalty', 'Shop', $2) RETURNING id",
+	if err := f.db.QueryRowContext(ctx, `INSERT INTO brands (name, name_key, color) VALUES ('Shop', 'shop', '#000000');
+INSERT INTO cards (wallet_id, kind, brand_id, archived_at) VALUES ($1, 'loyalty', (SELECT id FROM brands), $2) RETURNING id`,
 		foyer, f.now).Scan(&card); err != nil {
 		t.Fatal(err)
 	}

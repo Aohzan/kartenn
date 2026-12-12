@@ -13,7 +13,7 @@
 {{end}}</nav>
 {{with .Data.Cards}}
 <ul class="stack">
-{{range .}}<li><a class="stack-card brand-{{.Color}}{{if or .Expired .Archived .Used}} stack-card-off{{end}}" href="/cards/{{.ID}}">
+{{range .}}<li><a class="stack-card {{brand .BrandID}}{{if or .Expired .Archived .Used}} stack-card-off{{end}}" href="/cards/{{.ID}}">
 <span class="stack-top">
 <span class="stack-title">
 <span class="stack-brand">{{.Brand}}</span>

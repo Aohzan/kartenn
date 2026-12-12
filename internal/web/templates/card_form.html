@@ -21,7 +21,9 @@
 {{with index $e "kind"}}<p class="field-error">{{$.L.T .}}</p>{{end}}{{end}}
 
 <label class="field-label" for="brand">{{.L.T "cards.field.brand"}}</label>
-<input class="field" id="brand" name="brand" type="text" required maxlength="50" value="{{$f.Brand}}" autocomplete="off"{{with index $e "brand"}} aria-invalid="true" aria-describedby="brand-error"{{end}}>
+<input class="field" id="brand" name="brand" type="text" required maxlength="50" value="{{$f.Brand}}" autocomplete="off" list="brand-list" aria-describedby="brand-hint{{with index $e "brand"}} brand-error{{end}}"{{with index $e "brand"}} aria-invalid="true"{{end}}>
+<datalist id="brand-list">{{range .Data.Brands}}<option value="{{.Name}}"></option>{{end}}</datalist>
+<p class="field-hint" id="brand-hint">{{.L.T "cards.field.brand.hint"}}</p>
 {{with index $e "brand"}}<p class="field-error" id="brand-error">{{$.L.T .}}</p>{{end}}
 
 <label class="field-label" for="label">{{.L.T "cards.field.label"}}</label>
