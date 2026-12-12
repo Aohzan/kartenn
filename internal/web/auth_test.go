@@ -302,7 +302,9 @@ func TestLoginFlow(t *testing.T) {
 
 	home := b.do(http.MethodGet, "/", nil)
 	if body := home.Body.String(); home.Code != http.StatusOK || !strings.Contains(body, "Bonjour, Alice") ||
-		!strings.Contains(body, `action="/auth/logout"`) {
+		!strings.Contains(body, `<form class="session" method="post" action="/auth/logout">`) ||
+		!strings.Contains(body, `Connecté en tant que <a href="/settings" title="Réglages">`+authtest.Name+`</a>`) ||
+		!strings.Contains(body, `<button class="button-ghost" type="submit">Se déconnecter</button>`) {
 		t.Fatalf("home: %d\n%s", home.Code, body)
 	}
 	if loc := b.do(http.MethodGet, "/login?next=/?tab=3", nil).Header().Get("Location"); loc != "/?tab=3" {

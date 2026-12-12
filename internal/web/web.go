@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -68,9 +69,10 @@ type Options struct {
 
 // Server holds the parsed templates and the static files.
 type Server struct {
-	opts   Options
-	assets *assets
-	pages  map[string]*template.Template
+	opts    Options
+	version version
+	assets  *assets
+	pages   map[string]*template.Template
 	// sw is the script of the service worker, /sw.js.
 	sw []byte
 	// pushTests limits the test notifications of each user.
@@ -81,13 +83,35 @@ type Server struct {
 type pageData struct {
 	// L translates: {{.L.T "key"}}.
 	L       *i18n.Locale
-	Version string
+	Version version
 	// User is the logged in user, nil on public pages.
 	User *auth.User
 	// Page is the name of the page's template, for the navigation.
 	Page string
 	// Data is the page's own content.
 	Data any
+}
+
+// repository is the source of Kartenn, linked from the footer.
+const repository = "https://github.com/Aohzan/kartenn"
+
+// release matches the version of a release, as semantic-release tags it
+// with or without its "v".
+var release = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// version is the version of the footer and the page it links to.
+type version struct {
+	Label, URL string
+}
+
+// newVersion links a release to the page of its tag, any other build
+// ("dev") to the repository.
+func newVersion(v string) version {
+	if release.MatchString(v) {
+		label := "v" + strings.TrimPrefix(v, "v")
+		return version{label, repository + "/releases/tag/" + label}
+	}
+	return version{v, repository}
 }
 
 // errorPage is the Data of templates/error.html: catalog keys of its texts.
@@ -120,7 +144,7 @@ func New(opts Options) (*Server, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	s := &Server{opts: opts, pushTests: newLimiter(pushTestsPerHour, time.Hour, opts.Now)}
+	s := &Server{opts: opts, version: newVersion(opts.Version), pushTests: newLimiter(pushTestsPerHour, time.Hour, opts.Now)}
 	if s.assets, err = newAssets(static); err != nil {
 		return nil, err
 	}
@@ -395,11 +419,11 @@ func (s *Server) locale(r *http.Request) *i18n.Locale {
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, data any) {
 	l := s.locale(r)
 	user := userFrom(r.Context())
-	buf, err := s.execute(page, pageData{L: l, Version: s.opts.Version, User: user, Page: page, Data: data})
+	buf, err := s.execute(page, pageData{L: l, Version: s.version, User: user, Page: page, Data: data})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "render", "page", page, "error", err)
 		status = http.StatusInternalServerError
-		if buf, err = s.execute("error", pageData{L: l, Version: s.opts.Version, User: user, Page: "error", Data: errorPages[status]}); err != nil {
+		if buf, err = s.execute("error", pageData{L: l, Version: s.version, User: user, Page: "error", Data: errorPages[status]}); err != nil {
 			slog.ErrorContext(r.Context(), "render", "page", "error", "error", err)
 			http.Error(w, http.StatusText(status), status)
 			return
