@@ -10,6 +10,22 @@ cartes cadeaux, bons et cartes de fidélité, et les partager avec son foyer.
 Kartenn ships as a container image, `ghcr.io/aohzan/kartenn`, for
 `linux/amd64` and `linux/arm64`: see [Self-hosting](#self-hosting).
 
+<!-- markdownlint-disable MD033 -->
+<p align="center">
+  <img src="docs/screenshots/home.png" width="19%" alt="Home screen: total balance, money saved and the stack of cards in their brand colors, with expiry reminders">
+  <img src="docs/screenshots/card-page.png" width="19%" alt="Card page: balance, barcode and number, hidden PIN, and the form to record a spending">
+  <img src="docs/screenshots/offers.png" width="19%" alt="Offers page: the best discount of each brand, with its provider and the day it was checked">
+  <img src="docs/screenshots/add-card.png" width="19%" alt="New card form: the offers of the brand fill the price paid and the provider">
+  <img src="docs/screenshots/sharing.png" width="19%" alt="Sharing page: the personal wallet and a shared household wallet with its members and invite link">
+</p>
+<p align="center">
+  <img src="docs/screenshots/desktop-home.png" width="80%" alt="Home screen on a desktop browser: the cards as a grid">
+</p>
+<!-- markdownlint-enable MD033 -->
+
+The screenshots show demonstration data: brands, providers and codes are
+made up.
+
 ## Features
 
 - Gift cards with their balance and spending history, vouchers and loyalty
