@@ -41,6 +41,14 @@
 {{- end}}
 <p class="settings-help">{{.L.T "settings.push.help"}}</p>
 </div>
+<h2 class="settings-title">{{.L.T "settings.assistants"}}</h2>
+<a class="settings-panel settings-link" href="/settings/api-keys">
+<span class="settings-link-text">
+<span class="settings-label">{{.L.T "settings.apikeys.label"}}</span>
+<span class="settings-status">{{.L.T "settings.apikeys.help"}}</span>
+</span>
+<svg class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+</a>
 <h2 class="settings-title">{{.L.T "settings.device"}}</h2>
 {{/* A setting of the device, kept by the browser: js/settings.js shows
      the switch and the state of the offline copy. */}}

@@ -2307,6 +2307,35 @@ button.choice {
   opacity: 0.6;
 }
 
+.settings-link {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink);
+}
+
+.settings-link:hover {
+  background: var(--paper-sunken);
+}
+
+.settings-link-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.api-calls {
+  gap: 10px;
+  list-style: none;
+}
+
+.api-call {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
 .settings-logout {
   width: 100%;
   min-height: 48px;

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Aohzan/kartenn/internal/apikey"
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/card"
 	"github.com/Aohzan/kartenn/internal/catalog"
@@ -34,8 +35,8 @@ type Pinger interface {
 	PingContext(ctx context.Context) error
 }
 
-// Options configure the Server. I18n, Users, Wallets, Cards, Catalog and
-// OIDC are required.
+// Options configure the Server. I18n, Users, Wallets, Cards, Catalog,
+// APIKeys and OIDC are required.
 type Options struct {
 	Version string
 	BaseURL *url.URL
@@ -50,6 +51,8 @@ type Options struct {
 	Cards *card.Store
 	// Catalog keeps the brands, the providers and their offers.
 	Catalog *catalog.Store
+	// APIKeys keeps the API keys of the users and the log of their calls.
+	APIKeys *apikey.Store
 	// OIDC logs the users in.
 	OIDC *auth.OIDC
 	// Push sends the notifications, nil when KARTENN_ENCRYPTION_KEY is not
@@ -101,8 +104,9 @@ var errorPages = map[int]errorPage{
 
 // New parses the embedded templates and indexes the static files.
 func New(opts Options) (*Server, error) {
-	if opts.I18n == nil || opts.Users == nil || opts.Wallets == nil || opts.Cards == nil || opts.Catalog == nil || opts.OIDC == nil {
-		return nil, errors.New("web: the i18n bundle, the user, wallet, card and catalog stores and the OIDC client are required")
+	if opts.I18n == nil || opts.Users == nil || opts.Wallets == nil || opts.Cards == nil || opts.Catalog == nil ||
+		opts.APIKeys == nil || opts.OIDC == nil {
+		return nil, errors.New("web: the i18n bundle, the user, wallet, card, catalog and API key stores and the OIDC client are required")
 	}
 	static, err := fs.Sub(embedded, "static")
 	if err != nil {
@@ -204,6 +208,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /offline/cards", s.requireSession(s.offlineCards))
 	mux.HandleFunc("GET /settings", s.requireUser(s.settings))
 	mux.HandleFunc("POST /settings/reminders", s.requireUser(s.setReminders))
+	mux.HandleFunc("GET /settings/api-keys", s.requireUser(s.apiKeys))
+	mux.HandleFunc("POST /settings/api-keys", s.requireUser(s.createAPIKey))
+	mux.HandleFunc("POST /settings/api-keys/{id}/revoke", s.requireUser(s.revokeAPIKey))
 	mux.HandleFunc("POST /push/subscriptions", s.requireSession(s.subscribePush))
 	mux.HandleFunc("POST /push/subscriptions/delete", s.requireSession(s.unsubscribePush))
 	mux.HandleFunc("POST /push/test", s.requireSession(s.testPush))

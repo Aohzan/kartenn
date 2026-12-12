@@ -1,0 +1,60 @@
+{{define "title"}}{{.L.T "apikeys.page_title"}}{{end}}
+{{define "main"}}
+<section class="settings">
+<h1 class="page-title">{{.L.T "apikeys.title"}}</h1>
+<p class="lead">{{.L.T "apikeys.lead"}}</p>
+<p class="settings-help">{{.L.T "apikeys.url"}} <span class="code">{{.Data.MCPURL}}</span></p>
+{{- with .Data.New}}
+<div class="invite-new" role="status">
+<label class="invite-new-label" for="api-key">{{$.L.T "apikeys.created" .Name}}</label>
+<input class="invite-url code" id="api-key" type="text" readonly value="{{$.Data.NewValue}}">
+<button class="button-ghost" type="button" data-copy="api-key" data-copied="{{$.L.T "apikeys.copied"}}" hidden>{{$.L.T "apikeys.copy"}}</button>
+<p class="settings-help">{{$.L.T "apikeys.once"}}</p>
+<label class="invite-new-label" for="api-command">{{$.L.T "apikeys.command"}}</label>
+<input class="invite-url code" id="api-command" type="text" readonly value="{{$.Data.Command}}">
+<button class="button-ghost" type="button" data-copy="api-command" data-copied="{{$.L.T "apikeys.copied"}}" hidden>{{$.L.T "apikeys.copy"}}</button>
+</div>
+{{- end}}
+<h2 class="settings-title">{{.L.T "apikeys.keys"}}</h2>
+<div class="settings-panel">
+{{- range .Data.Keys}}
+<div class="settings-row">
+<div>
+<p class="settings-label">{{.Name}}</p>
+<p class="settings-status"><span class="code">ktn_{{.Prefix}}_…</span> · {{if .CanWrite}}{{$.L.T "apikeys.access.write.short"}}{{else}}{{$.L.T "apikeys.access.read.short"}}{{end}}</p>
+<p class="settings-status">{{$.L.T "apikeys.created_on" ($.L.Date (local .CreatedAt))}} · {{if .LastUsedAt.IsZero}}{{$.L.T "apikeys.never_used"}}{{else}}{{$.L.T "apikeys.last_used" ($.L.Date (local .LastUsedAt))}}{{end}}</p>
+</div>
+<form method="post" action="/settings/api-keys/{{.ID}}/revoke"><button class="button-ghost" type="submit" aria-label="{{$.L.T "apikeys.revoke.label" .Name}}">{{$.L.T "apikeys.revoke"}}</button></form>
+</div>
+{{- else}}
+<p class="settings-help">{{.L.T "apikeys.none"}}</p>
+{{- end}}
+</div>
+<h2 class="settings-title" id="new-key">{{.L.T "apikeys.new"}}</h2>
+{{with .Data.Error}}<p class="alert" role="alert" id="name-error">{{$.L.T . $.Data.ErrorArg}}</p>{{end}}
+<form class="form settings-panel" method="post" action="/settings/api-keys">
+<label class="field-label" for="name">{{.L.T "apikeys.name"}}</label>
+<input class="field" id="name" name="name" type="text" required maxlength="{{.Data.MaxLength}}" value="{{.Data.Name}}" autocomplete="off" placeholder="{{.L.T "apikeys.name.placeholder"}}"{{if .Data.Error}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+<label class="field-label" for="access">{{.L.T "apikeys.access"}}</label>
+<select class="field" id="access" name="access">
+<option value="read"{{if not .Data.Write}} selected{{end}}>{{.L.T "apikeys.access.read"}}</option>
+<option value="write"{{if .Data.Write}} selected{{end}}>{{.L.T "apikeys.access.write"}}</option>
+</select>
+<p class="settings-help">{{.L.T "apikeys.access.help"}}</p>
+<div class="form-actions">
+<button class="button" type="submit">{{.L.T "apikeys.create"}}</button>
+</div>
+</form>
+{{- with .Data.Calls}}
+<h2 class="settings-title">{{$.L.T "apikeys.calls"}}</h2>
+<ul class="settings-panel api-calls">
+{{- range .}}
+<li class="api-call"><span class="code">{{.Tool}}</span>
+<span class="settings-status">{{$.L.T (printf "apikeys.outcome.%s" .Outcome)}} · {{.KeyName}} · {{$.L.Date (local .CreatedAt)}} {{(local .CreatedAt).Format "15:04"}}</span>
+{{- with .Error}}<span class="settings-status">{{.}}</span>{{end}}</li>
+{{- end}}
+</ul>
+{{- end}}
+<a class="button-ghost" href="/settings">{{.L.T "apikeys.back"}}</a>
+</section>
+{{end}}
