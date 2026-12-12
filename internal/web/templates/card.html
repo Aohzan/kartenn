@@ -35,6 +35,7 @@
 {{if $card.HasPrice}}<div class="tile"><span class="tile-label">{{.L.T "cards.paid"}}</span><span class="tile-value amount">{{.L.Money $card.Paid}}</span></div>
 <div class="tile tile-lime"><span class="tile-label">{{.L.T "cards.discount"}}</span><span class="tile-value amount">{{.L.Percent $card.Discount}}</span></div>{{end}}
 {{if $card.HasExpiry}}<div class="tile tile-ink"><span class="tile-label">{{if $card.Expired}}{{.L.T "cards.expired_on" (.L.Date $card.ExpiresOn)}}{{else}}{{.L.T "cards.expires_on" (.L.Date $card.ExpiresOn)}}{{end}}</span><span class="tile-value amount">{{if $card.Expired}}{{.L.T "cards.expired"}}{{else if eq $card.Days 0}}{{.L.T "cards.today"}}{{else}}{{.L.N "cards.in_days" $card.Days}}{{end}}</span></div>{{end}}
+{{if $card.ProviderID}}<a class="tile" href="/providers/{{$card.ProviderID}}"><span class="tile-label">{{.L.T "cards.bought_via"}}</span><span class="tile-value amount">{{$card.ProviderName}}</span></a>{{end}}
 <a class="tile" href="/wallets/{{$card.WalletID}}"><span class="tile-label">{{.L.N "cards.wallet" .Data.Members}}</span><span class="tile-value amount">{{if $card.WalletPersonal}}{{.L.T "wallets.personal"}}{{else}}{{$card.WalletName}}{{end}}</span></a>
 </div>
 {{with $card.Notes}}<p class="card-notes">{{.}}</p>{{end}}

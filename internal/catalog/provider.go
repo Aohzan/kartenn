@@ -30,11 +30,12 @@ type Provider struct {
 	URL string
 	// Fees and Limits are free text, as the user wrote them.
 	Fees, Limits string
-	// Offers counts the provider's offers, one per brand.
-	Offers    int
-	Version   int
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// Offers counts the provider's offers, one per brand; Cards the cards
+	// bought from it, in every wallet of the instance.
+	Offers, Cards int
+	Version       int
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // ProviderInput is a provider as the form gives it.
@@ -71,11 +72,12 @@ func validURL(s string) bool {
 }
 
 const providerColumns = `p.id, p.name, p.url, p.fees, p.limits,
-    (SELECT count(*) FROM offers o WHERE o.provider_id = p.id), p.version, p.created_at, p.updated_at`
+    (SELECT count(*) FROM offers o WHERE o.provider_id = p.id),
+    (SELECT count(*) FROM cards c WHERE c.provider_id = p.id), p.version, p.created_at, p.updated_at`
 
 func scanProvider(row interface{ Scan(...any) error }) (Provider, error) {
 	var p Provider
-	err := row.Scan(&p.ID, &p.Name, &p.URL, &p.Fees, &p.Limits, &p.Offers, &p.Version, &p.CreatedAt, &p.UpdatedAt)
+	err := row.Scan(&p.ID, &p.Name, &p.URL, &p.Fees, &p.Limits, &p.Offers, &p.Cards, &p.Version, &p.CreatedAt, &p.UpdatedAt)
 	return p, err
 }
 
@@ -158,6 +160,13 @@ WHERE id = $8 AND version = $9`,
 	return old, err
 }
 
+// LockProvider locks a provider, which DeleteProvider then cannot delete
+// before tx ends; ErrNotFound when there is none. Called by the
+// transactions that link cards to their provider, after their brand.
+func LockProvider(ctx context.Context, tx *sql.Tx, id int64) error {
+	return lock(ctx, tx, "providers", id)
+}
+
 // lockProvider locks a provider and returns it.
 func lockProvider(ctx context.Context, tx *sql.Tx, id int64) (Provider, error) {
 	if err := lock(ctx, tx, "providers", id); err != nil {
@@ -170,8 +179,8 @@ func lockProvider(ctx context.Context, tx *sql.Tx, id int64) (Provider, error) {
 	return p, nil
 }
 
-// DeleteProvider deletes a provider that no offer refers to, and returns
-// it.
+// DeleteProvider deletes a provider that no offer nor card refers to, and
+// returns it.
 func (s *Store) DeleteProvider(ctx context.Context, id int64) (Provider, error) {
 	var old Provider
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -179,7 +188,7 @@ func (s *Store) DeleteProvider(ctx context.Context, id int64) (Provider, error) 
 		if old, err = lockProvider(ctx, tx, id); err != nil {
 			return err
 		}
-		if used, err := inUse(ctx, tx, id, "provider_id", "offers"); err != nil {
+		if used, err := inUse(ctx, tx, id, "provider_id", "offers", "cards"); err != nil {
 			return fmt.Errorf("delete provider: %w", err)
 		} else if used {
 			return ErrInUse

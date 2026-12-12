@@ -109,8 +109,15 @@ cards from confirmation emails. Status: early development, nothing released.
   tomorrow in UTC; deleting an offer asks first. An offer is a provider's discount on a brand (in
   thousandths, as `Card.Discount`), a fee per card, the face values sold
   and the day it was last checked; `Offer.Price` is what a card costs with
-  it. A brand or a provider with offers is not deleted: the transactions
-  that add a reference lock the brand first, then the provider. Nothing
+  it. A card may name the provider it was bought from (gift cards and
+  vouchers); the card form lists the brand's offers, which `js/offers.js`
+  turns into buttons filling the price paid (`brandOffers.OffersData`). A
+  brand or a provider with offers or cards is not deleted: the
+  transactions that add a reference lock the brand first, then the
+  provider. `/brands` is the offers page: the best offer per brand, by
+  `catalog.CompareOffers` (what a card costs relative to its value, fee
+  included, at `ReferenceAmount` within the offer's bounds, or at the
+  face value typed in the card form). Nothing
   real is seeded: tests use generic examples.
 - A spending is a transaction (amount, day, note) of a gift card; one
   above the balance spends the balance, and the face value cannot go below

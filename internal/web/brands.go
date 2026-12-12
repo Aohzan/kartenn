@@ -2,12 +2,15 @@ package web
 
 import (
 	"bytes"
+	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,9 +20,73 @@ import (
 	"github.com/Aohzan/kartenn/internal/catalog"
 )
 
-// brandsPage is the Data of templates/brands.html.
+// brandsPage is the Data of templates/brands.html: the offers page, by
+// brand.
 type brandsPage struct {
-	Brands []catalog.Brand
+	Brands []brandOffers
+	// Query is the search of the brands, empty for all.
+	Query string
+	// Today is the current day, for the age of the offers.
+	Today time.Time
+}
+
+// brandOffers is a brand with its offers, best first.
+type brandOffers struct {
+	catalog.Brand
+	Offers []catalog.Offer
+}
+
+// brandOffers returns the brands by name, each with its offers, best first.
+func (s *Server) brandOffers(ctx context.Context) ([]brandOffers, error) {
+	brands, err := s.opts.Catalog.Brands(ctx)
+	if err != nil {
+		return nil, err
+	}
+	offers, err := s.opts.Catalog.Offers(ctx, catalog.OfferFilter{})
+	if err != nil {
+		return nil, err
+	}
+	byBrand := map[int64][]catalog.Offer{}
+	for _, o := range offers {
+		byBrand[o.Brand.ID] = append(byBrand[o.Brand.ID], o)
+	}
+	list := make([]brandOffers, len(brands))
+	for i, b := range brands {
+		list[i] = brandOffers{Brand: b, Offers: byBrand[b.ID]}
+	}
+	return list, nil
+}
+
+// OffersData encodes the offers for js/offers.js, best first: for each,
+// "provider:discount:fee:min:max" with amounts in cents, 0 for no bound,
+// separated by spaces.
+func (b brandOffers) OffersData() string {
+	parts := make([]string, len(b.Offers))
+	for i, o := range b.Offers {
+		parts[i] = fmt.Sprintf("%d:%d:%d:%d:%d", o.ProviderID, o.Discount, o.Fee, o.MinAmount, o.MaxAmount)
+	}
+	return strings.Join(parts, " ")
+}
+
+// Best is the brand's best offer; the brand must have one.
+func (b brandOffers) Best() catalog.Offer { return b.Offers[0] }
+
+// Others are the brand's other offers.
+func (b brandOffers) Others() []catalog.Offer { return b.Offers[1:] }
+
+// offerAge is how long ago an offer was checked: in months from 30 days,
+// else in days.
+type offerAge struct {
+	Days, Months int
+}
+
+// Age is how long ago an offer was checked.
+func (p brandsPage) Age(o catalog.Offer) offerAge {
+	days := max(0, int(p.Today.Sub(o.CheckedOn).Hours()/24))
+	if days >= 30 {
+		return offerAge{Days: days, Months: days / 30}
+	}
+	return offerAge{Days: days}
 }
 
 // brandPage is the Data of templates/brand.html.
@@ -105,14 +172,32 @@ func (s *Server) brandStyles(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(css.Bytes()))
 }
 
-// brands serves GET /brands.
+// brands serves GET /brands, the offers page: every brand with its best
+// offer, the best discounts first, or the brands whose name holds ?q=.
 func (s *Server) brands(w http.ResponseWriter, r *http.Request) {
-	brands, err := s.opts.Catalog.Brands(r.Context())
+	brands, err := s.brandOffers(r.Context())
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "brands", brandsPage{Brands: brands})
+	page := brandsPage{Query: strings.TrimSpace(r.URL.Query().Get("q")), Today: s.today()}
+	query := strings.ToLower(page.Query)
+	for _, b := range brands {
+		if strings.Contains(strings.ToLower(b.Name), query) {
+			page.Brands = append(page.Brands, b)
+		}
+	}
+	// The cheapest best offers first (catalog.CompareOffers), then the
+	// brands without an offer, each group by name.
+	slices.SortStableFunc(page.Brands, func(a, b brandOffers) int {
+		switch {
+		case len(a.Offers) == 0 || len(b.Offers) == 0:
+			return cmp.Compare(len(b.Offers), len(a.Offers))
+		default:
+			return catalog.CompareOffers(a.Best(), b.Best(), 0)
+		}
+	})
+	s.render(w, r, http.StatusOK, "brands", page)
 }
 
 // readBrand reads the brand of the {id} of the path, or answers the error.

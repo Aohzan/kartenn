@@ -125,7 +125,7 @@ func TestBrandPages(t *testing.T) {
 
 	// The card form proposes the brands, and the brand's barcode format.
 	newCard := alice.page(fmt.Sprintf("/cards/new?brand=%d", id))
-	for _, want := range []string{`value="Leroy Merlin" autocomplete="off" list="brand-list"`, `<option value="Leroy Merlin">`, `<option value="ean13" selected>`, "utilisateurs de l’instance, pas les cartes"} {
+	for _, want := range []string{`value="Leroy Merlin" autocomplete="off" list="brand-list"`, `<option value="Leroy Merlin" data-format="ean13" data-offers="">`, `<option value="ean13" selected>`, "utilisateurs de l’instance, pas les cartes"} {
 		if !strings.Contains(newCard, want) {
 			t.Errorf("card form without %q:\n%s", want, newCard)
 		}
@@ -251,7 +251,7 @@ func TestBrandPagesAreTranslatedWithoutInlineStyle(t *testing.T) {
 	id := alice.createBrand("Ikea", "#0058a3")
 	en := http.Header{"Accept-Language": {"en"}}
 	for target, want := range map[string]string{
-		"/brands": "<title>Brands · Kartenn</title>", brandPath(id): "Default barcode: Code 128",
+		"/brands": "<title>Offers · Kartenn</title>", brandPath(id): "Default barcode: Code 128",
 		"/brands/new": "<title>New brand · Kartenn</title>", brandPath(id) + "/edit": "<title>Edit a brand · Kartenn</title>",
 	} {
 		body := alice.do(http.MethodGet, target, en).Body.String()

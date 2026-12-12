@@ -220,3 +220,29 @@ func TestOfferCheckedOn(t *testing.T) {
 		t.Errorf("checked tomorrow: %v", err)
 	}
 }
+
+func TestCompareOffers(t *testing.T) {
+	plain := Offer{Discount: 50}                  // −5 %
+	fee := Offer{Discount: 80, Fee: 500}          // −8 %, 5 EUR a card
+	big := Offer{Discount: 100, MinAmount: 10000} // −10 % from 100 EUR
+	small := Offer{Discount: 60, MaxAmount: 2000} // −6 % up to 20 EUR
+	for name, c := range map[string]struct {
+		a, b Offer
+		face int64
+		want int
+	}{
+		"the fee outweighs the discount at 50 EUR": {plain, fee, 0, -1},
+		"not at 500 EUR":           {plain, fee, 50000, 1},
+		"compared at its minimum":  {big, plain, 0, -1},
+		"compared at its maximum":  {small, plain, 0, -1},
+		"out of bounds comes last": {big, plain, 5000, 1},
+		"within bounds":            {big, plain, 20000, -1},
+	} {
+		if got := CompareOffers(c.a, c.b, c.face); got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
+	}
+	if big.Reference(0) != 10000 || small.Reference(0) != 2000 || plain.Reference(0) != ReferenceAmount || plain.Reference(3000) != 3000 {
+		t.Error("references")
+	}
+}
