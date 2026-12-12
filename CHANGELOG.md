@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.0](https://github.com/Aohzan/kartenn/compare/v0.10.0...v0.11.0) (2026-12-12)
+
+### Features
+
+* choose the language from the footer ([6618247](https://github.com/Aohzan/kartenn/commit/6618247e07b8c4b72e1b7921417f9a631ca236f2))
+* keep only the logo in the header ([32308c4](https://github.com/Aohzan/kartenn/commit/32308c467353e9f352f1ac235ee6a8d86cb023c4))
+* link the version and show the session in the footer ([d54685a](https://github.com/Aohzan/kartenn/commit/d54685a33e9f9406f640c2dae01e829ceaa34952))
+* show the codes and the spending on the card page ([0a5e138](https://github.com/Aohzan/kartenn/commit/0a5e138b4399f19a55a1fa5610f55651bf27adf3))
+
 ## [0.10.0](https://github.com/Aohzan/kartenn/compare/v0.9.0...v0.10.0) (2026-12-12)
 
 ### Features
