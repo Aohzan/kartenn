@@ -212,6 +212,58 @@ func TestBrandLogo(t *testing.T) {
 	}
 }
 
+// TestCardsShowTheLogoOfTheirBrand checks that the cards of a brand with a
+// logo show it, on the home page, the card page and in the offline copy,
+// and that the others keep the name alone.
+func TestCardsShowTheLogoOfTheirBrand(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	id := alice.createBrand("Ikea", "#0058a3")
+	gift := alice.createCard(giftForm(a.personalID(t, "Alice")))
+	logo := brandPath(id) + "/logo"
+	check := func(src string) {
+		t.Helper()
+		home, page := alice.page("/"), alice.page(cardPath(gift))
+		offline := alice.snapshot().Cards[0].Logo
+		if src == "" {
+			if strings.Contains(home, "logo-chip") || strings.Contains(page, "logo-chip") || offline != "" {
+				t.Errorf("logo of a brand without one: snapshot %q\nhome:\n%s\ncard page:\n%s", offline, home, page)
+			}
+			if !strings.Contains(home, `<span class="stack-brand">Ikea</span>`) || !strings.Contains(page, `">Ikea</a>`) {
+				t.Errorf("brand name without logo\nhome:\n%s\ncard page:\n%s", home, page)
+			}
+			return
+		}
+		// The name stays visible next to the logo, which names the brand
+		// for assistive technologies.
+		// data-logo names the element of the name, which js/copy.js reads
+		// again when the logo does not load.
+		if !strings.Contains(home, fmt.Sprintf(`<span class="logo-chip"><img src="%s" alt="Ikea" width="32" height="32" loading="lazy" decoding="async" data-logo="brand-name-%d"></span>`, src, gift)) ||
+			!strings.Contains(home, fmt.Sprintf(`<span class="stack-brand" id="brand-name-%d" aria-hidden="true">Ikea</span>`, gift)) {
+			t.Errorf("home page without the logo %s:\n%s", src, home)
+		}
+		if !strings.Contains(page, `<span class="logo-chip"><img src="`+src+`" alt="Ikea" width="28" height="28" data-logo="brand-name"></span> <span id="brand-name" aria-hidden="true">Ikea</span></a>`) {
+			t.Errorf("card page without the logo %s:\n%s", src, page)
+		}
+		if offline != src {
+			t.Errorf("snapshot logo %q, want %q", offline, src)
+		}
+	}
+	check("")
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	mustSee(t, alice.upload(logo, "logo.png", img.Bytes()), brandPath(id))
+	check(fmt.Sprintf("/brands/%d/logo?v=2", id))
+	// An edit of the brand changes the URL of its logo.
+	mustSee(t, alice.post(brandPath(id), url.Values{"name": {"Ikea"}, "color": {"#ffda1a"}, "barcode_format": {"code128"}, "version": {"2"}}), brandPath(id))
+	check(fmt.Sprintf("/brands/%d/logo?v=3", id))
+	mustSee(t, alice.post(logo+"/delete", nil), brandPath(id))
+	check("")
+}
+
 func TestBrandRoutesNeedALogin(t *testing.T) {
 	a := newApp(t, appOptions{})
 	alice := a.browser(t)

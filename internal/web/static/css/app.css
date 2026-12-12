@@ -1083,8 +1083,33 @@ a.wallet-row:hover {
 
 .stack-title {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+
+/* The logo of a card's brand, on white whatever the brand's color: a logo
+   is drawn for a light background. Without a logo, the name stands alone. */
+.logo-chip {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: 1px solid rgb(21 21 21 / 12%);
+  border-radius: 10px;
+  background: var(--white);
+  vertical-align: middle;
+}
+
+.logo-chip img {
+  display: block;
+  object-fit: contain;
+}
+
+.hero-title .logo-chip {
+  border-radius: 8px;
 }
 
 .stack-brand {

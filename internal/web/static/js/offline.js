@@ -4,7 +4,7 @@
 // first. Read only: no
 // spending, no editing. Texts come from the page; the cards' own texts
 // (amounts, dates) from the copy.
-import { brandColors, cardOfPath, expired, localDay, read } from "./snapshot.js";
+import { brandColors, cardOfPath, expired, localDay, logoChip, read } from "./snapshot.js";
 
 const root = document.querySelector("[data-offline]");
 const id = cardOfPath(location.pathname);
@@ -59,6 +59,11 @@ function showList(snapshot) {
     for (const [name, text] of Object.entries(texts)) {
       item.querySelector(`[data-field="${name}"]`).textContent = text;
     }
+    const brand = item.querySelector('[data-field="brand"]');
+    const chip = logoChip(card, brand, 32, true);
+    if (chip) {
+      brand.parentElement.before(chip); // before the title, as on the home page
+    }
     list.append(item);
   }
 }
@@ -74,7 +79,13 @@ function showCard(snapshot) {
   }
   paint(view, card);
   document.title = `${card.brand} · ${document.title}`;
-  field(view, "offline-brand").textContent = card.brand;
+  const brand = document.createElement("span");
+  brand.textContent = card.brand;
+  field(view, "offline-brand").replaceChildren(brand);
+  const chip = logoChip(card, brand, 28, false);
+  if (chip) {
+    brand.before(chip, " "); // as on the card page
+  }
   if (card.amount) {
     field(view, "offline-amount").textContent = card.amount;
     field(view, "offline-amount").hidden = false;

@@ -19,7 +19,7 @@ Kartenn ships as a container image, `ghcr.io/aohzan/kartenn`, for
 - Wallets shared between users (a household, parents...), joined through
   invite links.
 - Brands, card providers and their discounts, entered by hand, with the
-  best offer of each brand.
+  best offer of each brand; a brand's logo shows on its cards.
 - Mobile-first installable web app, its active cards readable offline in
   the store.
 - Expiry reminders through Web Push.
@@ -317,8 +317,9 @@ network is missing.
 
 "Offline cards", in the settings, keeps a copy of the user's active cards
 on the device: those not archived, expired, spent nor used, that have a
-code. The copy holds what the checkout needs: brand, kind, balance, expiry,
-number, PIN and barcode (value and image), never the attachments. Without
+code. The copy holds what the checkout needs: brand (and its logo), kind,
+balance, expiry, number, PIN and barcode (value and image), never the
+attachments. Without
 network, the home page lists these cards and their page shows the codes,
 marked offline and read only: spending, editing and every other
 page need the network.

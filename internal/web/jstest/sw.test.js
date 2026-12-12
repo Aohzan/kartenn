@@ -54,7 +54,7 @@ function worker({ network, copy = false, ids = [3], offlineLang = "fr", windows 
         if (url === "/offline/copy.json") {
           return copy && options?.cacheName === "kartenn-snapshot" ? Response.json(ids) : undefined;
         }
-        return stored.get(url);
+        return stored.get(typeof url === "string" ? url : url.url);
       },
       has: async (name) => name === "kartenn-snapshot" && copy,
       open: async () => cache,
@@ -82,6 +82,16 @@ function worker({ network, copy = false, ids = [3], offlineLang = "fr", windows 
     });
     return answer;
   };
+  // get returns the answer of the worker to a GET of path by a page,
+  // undefined when the worker leaves it to the browser.
+  const get = (path) => {
+    let answer;
+    listeners.fetch({
+      request: { method: "GET", mode: "no-cors", url: ORIGIN + path },
+      respondWith: (promise) => (answer = promise),
+    });
+    return answer;
+  };
   // message sends data to the worker and waits for its work.
   const message = (data) => {
     let work = Promise.resolve();
@@ -94,7 +104,7 @@ function worker({ network, copy = false, ids = [3], offlineLang = "fr", windows 
     listeners[type]({ ...event, waitUntil: (promise) => (work = promise) });
     return work;
   };
-  return { navigate, message, dispatch, timers, fetched, stored, shown, opened, subscribed };
+  return { navigate, get, message, dispatch, timers, fetched, stored, shown, opened, subscribed };
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -154,6 +164,67 @@ describe("navigations", () => {
     w.navigate("/cards/3");
     await flush();
     assert.equal(w.timers.length, 1);
+  });
+});
+
+describe("images of the offline copy", () => {
+  const images = ["/cards/3/barcode?v=2", "/brands/5/logo?v=3fa9c2e01b7d4e58"];
+  it("come from the network", async () => {
+    const w = worker({ network: async () => new Response("live") });
+    for (const path of images) {
+      assert.equal(await (await w.get(path)).text(), "live", path);
+    }
+  });
+  it("come from the copy without network", async () => {
+    const w = worker({ network: async () => Promise.reject(new TypeError("offline")) });
+    for (const path of images) {
+      w.stored.set(ORIGIN + path, new Response(`copy of ${path}`));
+      assert.equal(await (await w.get(path)).text(), `copy of ${path}`, path);
+    }
+    assert.equal((await w.get("/brands/6/logo?v=ab")).type, "error");
+  });
+  it("come from the copy behind a proxy that cannot reach Kartenn", async () => {
+    for (const status of [502, 503, 504]) {
+      const w = worker({ network: async () => new Response("bad gateway", { status }) });
+      for (const path of images) {
+        w.stored.set(ORIGIN + path, new Response("copy"));
+        assert.equal(await (await w.get(path)).text(), "copy", `${path} ${status}`);
+      }
+      // Without a copy, the proxy's answer.
+      assert.equal((await w.get("/brands/6/logo?v=ab")).status, status);
+    }
+    const w = worker({ network: async () => new Response("error", { status: 500 }) });
+    w.stored.set(ORIGIN + images[1], new Response("copy"));
+    assert.equal((await w.get(images[1])).status, 500);
+  });
+  it("come from the copy when the network is silent", async () => {
+    for (const path of images) {
+      const w = worker({ network: never });
+      w.stored.set(ORIGIN + path, new Response("copy"));
+      const answer = w.get(path);
+      await flush();
+      assert.equal(w.timers.length, 1, path);
+      assert.equal(w.timers[0].ms, 4000);
+      w.timers[0].fn();
+      assert.equal(await (await answer).text(), "copy", path);
+    }
+  });
+  it("wait for a silent network without a copy", async () => {
+    let answer;
+    const network = new Promise((resolve) => (answer = resolve));
+    const w = worker({ network: () => network });
+    const response = w.get(images[1]);
+    await flush();
+    w.timers[0].fn();
+    await flush();
+    answer(new Response("live"));
+    assert.equal(await (await response).text(), "live");
+  });
+  it("are the barcodes and the logos only", async () => {
+    const w = worker({ network: async () => new Response("live") });
+    for (const path of ["/brands/5", "/brands.css", "/cards/3/attachments/1", "/brands/5/logo/delete"]) {
+      assert.equal(w.get(path), undefined, path);
+    }
   });
 });
 

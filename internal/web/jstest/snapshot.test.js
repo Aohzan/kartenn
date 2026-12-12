@@ -7,12 +7,15 @@ import {
   CACHE,
   INDEX,
   MAX_AGE,
+  MAX_LOGOS,
   brandColors,
   cardOfPath,
   clear,
   expired,
   keep,
   localDay,
+  logoChip,
+  logoOf,
   markStale,
   optedIn,
   read,
@@ -191,6 +194,71 @@ describe("brandColors", () => {
   });
 });
 
+describe("logoOf", () => {
+  it("takes the URL of a brand's logo only", () => {
+    assert.equal(logoOf({ logo: "/brands/5/logo?v=3fa9c2e01b7d4e58" }), "/brands/5/logo?v=3fa9c2e01b7d4e58");
+    assert.equal(logoOf({}), null);
+    assert.equal(logoOf({ logo: "" }), null);
+    assert.equal(logoOf({ logo: "https://example.org/brands/5/logo?v=3fa9c2e01b7d4e58" }), null);
+    assert.equal(logoOf({ logo: "/brands/5/logo" }), null);
+    assert.equal(logoOf({ logo: "/brands/5/logo?v=3fa9c2e01b7d4e58&x=1" }), null);
+    assert.equal(logoOf({ logo: "/cards/5/barcode?v=3" }), null);
+  });
+});
+
+// fakeElement is an element of tag, with what logoChip uses of the DOM.
+function fakeElement(tag) {
+  const attributes = new Map();
+  const listeners = {};
+  const element = {
+    tag,
+    children: [],
+    removed: false,
+    setAttribute: (k, v) => attributes.set(k, String(v)),
+    removeAttribute: (k) => attributes.delete(k),
+    getAttribute: (k) => (attributes.has(k) ? attributes.get(k) : null),
+    addEventListener: (type, fn) => (listeners[type] = fn),
+    dispatch: (type) => listeners[type]?.(),
+    append: (...nodes) => element.children.push(...nodes),
+    remove: () => (element.removed = true),
+  };
+  return element;
+}
+
+describe("logoChip", () => {
+  beforeEach(() => {
+    globalThis.document = { createElement: fakeElement };
+  });
+  afterEach(() => delete globalThis.document);
+  it("shows the logo of the brand, named by its alternative text", () => {
+    const name = fakeElement("span");
+    const chip = logoChip({ brand: "Ikea", logo: "/brands/5/logo?v=3fa9c2e01b7d4e58" }, name, 32, true);
+    assert.equal(chip.className, "logo-chip");
+    const [image] = chip.children;
+    assert.equal(image.tag, "img");
+    assert.equal(image.src, "/brands/5/logo?v=3fa9c2e01b7d4e58");
+    assert.equal(image.alt, "Ikea");
+    assert.deepEqual([image.width, image.height, image.loading], [32, 32, "lazy"]);
+    // The name stays visible, said once.
+    assert.equal(name.getAttribute("aria-hidden"), "true");
+  });
+  it("loads the logo of a card shown alone at once", () => {
+    const chip = logoChip({ brand: "Ikea", logo: "/brands/5/logo?v=3fa9c2e01b7d4e58" }, fakeElement("span"), 28, false);
+    assert.equal(chip.children[0].loading, undefined);
+    assert.equal(chip.children[0].width, 28);
+  });
+  it("leaves the name alone without a logo, or when it does not load", () => {
+    const name = fakeElement("span");
+    assert.equal(logoChip({ brand: "Ikea" }, name, 32, true), null);
+    assert.equal(logoChip({ brand: "Ikea", logo: "https://example.org/logo.png" }, name, 32, true), null);
+    assert.equal(name.getAttribute("aria-hidden"), null);
+    const chip = logoChip({ brand: "Ikea", logo: "/brands/5/logo?v=3fa9c2e01b7d4e58" }, name, 32, true);
+    chip.children[0].dispatch("error"); // not in the cache
+    assert.ok(chip.removed);
+    assert.equal(name.getAttribute("aria-hidden"), null);
+  });
+});
+
 describe("cardOfPath", () => {
   it("finds the card of a card page, or of a former checkout screen", () => {
     assert.equal(cardOfPath("/cards/42"), 42);
@@ -278,6 +346,84 @@ describe("refresh", () => {
     assert.equal(localStorage.getItem(STORED), "3");
     assert.equal(localStorage.getItem("kartenn.offline.stale"), null);
     assert.equal((await read()).count, "1 carte");
+  });
+  it("stores the logos of the brands, once each", async () => {
+    await setOptIn(3, true);
+    const logo = "/brands/5/logo?v=3fa9c2e01b7d4e58";
+    globalThis.fetch = async (url) => {
+      log.push(`fetch ${url}`);
+      if (url === "/offline/cards") {
+        return Response.json({
+          user: 3,
+          cards: [
+            { id: 7, logo },
+            { id: 8, logo },
+            { id: 9, logo: "/brands/6/logo?v=0c1d2e3f40516273" }, // not an image: the login page
+            { id: 10, logo: "https://elsewhere.example.org/logo.png" },
+          ],
+        });
+      }
+      if (url.endsWith("/brands/6/logo?v=0c1d2e3f40516273")) {
+        return new Response("<html>", { headers: { "Content-Type": "text/html" } });
+      }
+      return new Response("jpeg", { headers: { "Content-Type": "image/jpeg" } });
+    };
+    caches.entries.set("https://kartenn.example.org/brands/5/logo?v=99aa00bb11cc22dd", png()); // the brand changed since
+    await refresh("3");
+    const url = `https://kartenn.example.org${logo}`;
+    assert.deepEqual([...caches.entries.keys()], [url, INDEX_URL]);
+    assert.equal(await caches.entries.get(url).text(), "jpeg");
+    assert.equal(log.filter((line) => line.startsWith("fetch")).length, 3, log.join("\n"));
+    assert.ok(!log.some((line) => line.includes("elsewhere")), log.join("\n"));
+  });
+  it("goes without a logo it cannot fetch nor store", async () => {
+    await setOptIn(3, true);
+    const cards = [
+      { id: 7, logo: "/brands/5/logo?v=aa", barcode: "/cards/7/barcode?v=1" },
+      { id: 8, logo: "/brands/6/logo?v=bb" },
+    ];
+    globalThis.fetch = async (url) => {
+      log.push(`fetch ${url}`);
+      if (url === "/offline/cards") {
+        return Response.json({ user: 3, cards });
+      }
+      if (url.includes("/brands/5/")) {
+        throw new TypeError("network error");
+      }
+      return png();
+    };
+    globalThis.caches = fakeCaches(log);
+    const put = (await caches.open(CACHE)).put;
+    (await caches.open(CACHE)).put = async (url, response) => {
+      if (String(url).includes("/brands/6/")) {
+        throw new DOMException("quota", "QuotaExceededError");
+      }
+      return put(url, response);
+    };
+    const snapshot = await refresh("3");
+    assert.equal(snapshot.cards.length, 2);
+    assert.deepEqual([...caches.entries.keys()], ["https://kartenn.example.org/cards/7/barcode?v=1", INDEX_URL]);
+    assert.equal(localStorage.getItem(STORED), "3");
+  });
+  it("keeps the previous copy when a barcode fails", async () => {
+    await setOptIn(3, true);
+    localStorage.setItem(STORED, "3");
+    globalThis.fetch = async (url) => {
+      if (url === "/offline/cards") {
+        return Response.json({ user: 3, cards: [{ id: 7, barcode: "/cards/7/barcode?v=1" }] });
+      }
+      throw new TypeError("network error");
+    };
+    await assert.rejects(refresh("3"), TypeError);
+    assert.ok(!log.includes("db.put current"), log.join("\n"));
+  });
+  it(`caches at most ${MAX_LOGOS} logos`, async () => {
+    await setOptIn(3, true);
+    const cards = Array.from({ length: MAX_LOGOS + 5 }, (_, i) => ({ id: i + 1, logo: `/brands/${i + 1}/logo?v=ab` }));
+    globalThis.fetch = async (url) => (url === "/offline/cards" ? Response.json({ user: 3, cards }) : png());
+    await refresh("3");
+    const logos = [...caches.entries.keys()].filter((url) => url.includes("/logo"));
+    assert.equal(logos.length, MAX_LOGOS);
   });
   it("fetches only the barcode images it misses", async () => {
     await setOptIn(3, true);

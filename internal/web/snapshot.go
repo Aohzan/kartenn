@@ -34,8 +34,12 @@ type offlineCard struct {
 	// Color and OnColor are the brand's colors, "#rrggbb".
 	Color   string `json:"color"`
 	OnColor string `json:"onColor"`
-	Label   string `json:"label,omitempty"`
-	Wallet  string `json:"wallet"`
+	// Logo is the URL of the brand's logo, empty without one. It changes
+	// with the brand's version: the device fetches it again after an edit
+	// of the brand only.
+	Logo   string `json:"logo,omitempty"`
+	Label  string `json:"label,omitempty"`
+	Wallet string `json:"wallet"`
 	// Balance (gift cards) and FaceValue are in cents.
 	Balance   int64 `json:"balance"`
 	FaceValue int64 `json:"faceValue"`
@@ -158,7 +162,7 @@ func (s *Server) offlineCards(w http.ResponseWriter, r *http.Request) {
 // language, as the home list and the card page write them.
 func newOfflineCard(l *i18n.Locale, v cardView, secrets card.Secrets) offlineCard {
 	oc := offlineCard{
-		ID: v.ID, Kind: v.Kind, Brand: v.Brand, Label: v.Label, Wallet: v.WalletName,
+		ID: v.ID, Kind: v.Kind, Brand: v.Brand, Logo: v.LogoURL(), Label: v.Label, Wallet: v.WalletName,
 		Balance: v.Balance(), FaceValue: v.FaceValue, Last4: v.Last4,
 		Number: secrets.Number, NumberGroups: groupCode(secrets.Number), PIN: secrets.PIN,
 	}

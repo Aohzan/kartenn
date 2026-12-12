@@ -13,10 +13,11 @@
 {{end}}</nav>
 {{with .Data.Cards}}
 <ul class="stack">
-{{range .}}<li><a class="stack-card {{brand .BrandID}}{{if or .Expired .Archived .Used}} stack-card-off{{end}}" href="/cards/{{.ID}}">
+{{range .}}{{$c := .}}<li><a class="stack-card {{brand .BrandID}}{{if or .Expired .Archived .Used}} stack-card-off{{end}}" href="/cards/{{.ID}}">
 <span class="stack-top">
+{{with .LogoURL}}<span class="logo-chip"><img src="{{.}}" alt="{{$c.Brand}}" width="32" height="32" loading="lazy" decoding="async" data-logo="brand-name-{{$c.ID}}"></span>{{end}}
 <span class="stack-title">
-<span class="stack-brand">{{.Brand}}</span>
+<span class="stack-brand"{{if .LogoURL}} id="brand-name-{{.ID}}" aria-hidden="true"{{end}}>{{.Brand}}</span>
 <span class="stack-sub">{{with .Label}}{{.}} · {{end}}{{if .Used}}{{if eq .Kind "gift"}}{{$.L.T "cards.spent"}}{{else}}{{$.L.T "cards.used"}}{{end}}{{else if .Expired}}{{$.L.T "cards.expired_on" ($.L.Date .ExpiresOn)}}{{else if and .HasExpiry (eq .Days 0)}}{{$.L.T "cards.expires_today"}}{{else if .HasExpiry}}{{$.L.N "cards.expires_in" .Days}}{{else}}{{$.L.T (printf "cards.kind.%s" .Kind)}}{{end}}</span>
 </span>
 <span class="stack-amount amount">{{if eq .Kind "gift"}}{{$.L.Money .Balance}}{{else if eq .Kind "voucher"}}{{if .FaceValue}}{{$.L.Money .FaceValue}}{{else}}{{$.L.T "cards.kind.voucher.short"}}{{end}}{{end}}</span>

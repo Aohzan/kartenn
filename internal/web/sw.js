@@ -9,8 +9,10 @@
 //   an offline copy of the cards, the home page and the pages of the cards
 //   in the copy do not wait for a slow network more than NETWORK_TIMEOUT,
 //   but after a form: the page it leads to shows what the form changed.
-// - The barcode images of the offline copy of the cards (js/snapshot.js),
-//   cached by the pages, are served from their cache without network.
+// - The barcode images and the brand logos of the offline copy of the cards
+//   (js/snapshot.js), cached by the pages, are served from their cache
+//   without network, behind a proxy that cannot reach Kartenn, or when the
+//   network is silent for NETWORK_TIMEOUT, as the pages of the copy.
 // - Nothing else is cached: the pages of a logged in user are no-store.
 // - Push messages (internal/notify) are shown as notifications; a click
 //   opens their page of the site.
@@ -19,7 +21,8 @@
 const STATIC_CACHE = `kartenn-static-${VERSION}`;
 // SNAPSHOT_CACHE is the CACHE of js/snapshot.js, which fills and clears it.
 const SNAPSHOT_CACHE = "kartenn-snapshot";
-const BARCODE = /^\/cards\/\d+\/barcode$/;
+// COPIED are the paths of the images of the copy: barcodes and logos.
+const COPIED = /^\/cards\/\d+\/barcode$|^\/brands\/\d+\/logo$/;
 // INDEX is the INDEX of js/snapshot.js: the ids of the cards of the copy.
 const INDEX = "/offline/copy.json";
 
@@ -138,6 +141,31 @@ const page = (request, url) => {
   });
 };
 
+// fromCopy is the image of the copy for request, undefined without one.
+const fromCopy = (request) => caches.match(request, { cacheName: SNAPSHOT_CACHE });
+
+// copied answers an image of the copy (COPIED): from the network, else from
+// the copy when the network fails, answers a GATEWAY status, or is silent
+// for NETWORK_TIMEOUT.
+const copied = (request) => {
+  const network = fetch(request).then(
+    (response) => (GATEWAY.has(response.status) ? fromCopy(request).then((cached) => cached || response) : response),
+    () => fromCopy(request).then((cached) => cached || Response.error()),
+  );
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(
+      () =>
+        fromCopy(request).then(
+          (cached) => cached && resolve(cached), // else the network answers
+          () => {},
+        ),
+      NETWORK_TIMEOUT,
+    );
+  });
+  return Promise.race([network.finally(() => clearTimeout(timer)), late]);
+};
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
@@ -158,12 +186,8 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
-  if (BARCODE.test(url.pathname)) {
-    event.respondWith(
-      fetch(request).catch(() =>
-        caches.match(request, { cacheName: SNAPSHOT_CACHE }).then((cached) => cached || Response.error()),
-      ),
-    );
+  if (COPIED.test(url.pathname)) {
+    event.respondWith(copied(request));
   }
 });
 

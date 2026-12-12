@@ -1,8 +1,8 @@
 // Offline copy of the cards, read only, opt-in per device and user (the
 // settings page). While a user who opted in on this device browses online,
 // the copy is refreshed from /offline/cards: the JSON goes to IndexedDB and
-// the barcode images to the Cache Storage, where the service worker finds
-// them without network. Logout, the end of the session (the login page,
+// the barcode images and the brand logos to the Cache Storage, where the
+// service worker finds them without network. Logout, the end of the session (the login page,
 // a 401) and opting out erase it, and the opt-in with it. The codes are
 // stored unencrypted: see the README.
 //
@@ -16,7 +16,7 @@
 const DB_NAME = "kartenn";
 const DB_STORE = "snapshot";
 const DB_KEY = "current";
-// CACHE holds the barcode images; sw.js names it too.
+// CACHE holds the barcode images and the brand logos; sw.js names it too.
 export const CACHE = "kartenn-snapshot";
 // INDEX is the key, in CACHE, of the ids of the cards of the copy: the
 // service worker stands the copy in for those card pages only. sw.js names
@@ -98,6 +98,43 @@ export function brandColors(card) {
     return null;
   }
   return { "--brand": card.color, "--on-brand": card.onColor };
+}
+
+// logoOf returns the URL of the logo of a card's brand in the copy, or null
+// when the copy holds none: the card then shows its brand's name alone.
+export function logoOf(card) {
+  return /^\/brands\/\d+\/logo\?v=[0-9a-f]+$/.test(card.logo ?? "") ? card.logo : null;
+}
+
+// logoChip returns the logo of a card's brand, served from the cache of the
+// service worker, in its chip, or null when the copy holds no logo. name is
+// the element with the brand's name: it stays visible, hidden from
+// assistive technologies while the logo's alternative text names the
+// brand. A logo that does not load goes, and the name stands alone again,
+// as on the pages without a logo.
+export function logoChip(card, name, size, lazy) {
+  const url = logoOf(card);
+  if (url === null) {
+    return null;
+  }
+  const chip = document.createElement("span");
+  chip.className = "logo-chip";
+  const image = document.createElement("img");
+  image.alt = card.brand;
+  image.width = size;
+  image.height = size;
+  image.decoding = "async";
+  if (lazy) {
+    image.loading = "lazy";
+  }
+  image.addEventListener("error", () => {
+    chip.remove();
+    name.removeAttribute("aria-hidden");
+  });
+  image.src = url;
+  chip.append(image);
+  name.setAttribute("aria-hidden", "true");
+  return chip;
 }
 
 // cardOfPath returns the id of the card whose page path is, also under the
@@ -195,8 +232,16 @@ async function erase(keepOptIn) {
 
 let inflight = null;
 
+// IMAGE are the types of the images of the copy: PNG barcodes, PNG or JPEG
+// logos.
+const IMAGE = /^image\/(png|jpeg)$/;
+// MAX_LOGOS bounds the logos of the copy; the cards of the others show the
+// name of their brand alone without network.
+export const MAX_LOGOS = 50;
+
 // refresh fetches the copy of user and stores it, with the barcode images
-// it misses. It returns the new copy, or null when the session is over (the
+// and the logos it misses. A logo it cannot fetch nor store is left out: the
+// copy goes without it. It returns the new copy, or null when the session is over (the
 // copy is then cleared). On another error the previous copy stays.
 export function refresh(user) {
   inflight ??= fetchSnapshot(user).finally(() => {
@@ -231,18 +276,26 @@ async function fetchSnapshot(user) {
     return null;
   }
   const cache = await caches.open(CACHE);
-  const wanted = new Set(snapshot.cards.filter((c) => c.barcode).map((c) => new URL(c.barcode, location.href).href));
+  const absolute = (url) => new URL(url, location.href).href;
+  const logos = new Set([...new Set(snapshot.cards.map(logoOf).filter(Boolean))].slice(0, MAX_LOGOS).map(absolute));
+  const wanted = new Set([...snapshot.cards.map((c) => c.barcode).filter(Boolean).map(absolute), ...logos]);
   for (const url of wanted) {
     if (await cache.match(url)) {
-      continue; // its URL changes with the card's version
+      continue; // its URL changes with the card's version, or the logo
     }
-    const image = await fetch(url, { cache: "no-store", credentials: "same-origin" });
-    // A redirection to the login page is no image.
-    if (image.ok && image.headers.get("Content-Type") === "image/png") {
-      if (!current()) {
-        return null;
+    try {
+      const image = await fetch(url, { cache: "no-store", credentials: "same-origin" });
+      // A redirection to the login page is no image.
+      if (image.ok && IMAGE.test(image.headers.get("Content-Type") ?? "")) {
+        if (!current()) {
+          return null;
+        }
+        await cache.put(url, image);
       }
-      await cache.put(url, image);
+    } catch (err) {
+      if (!logos.has(url)) {
+        throw err; // a barcode: the previous copy stays
+      }
     }
   }
   if (!current() || !optedIn(user)) {

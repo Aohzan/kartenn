@@ -109,7 +109,15 @@ cards from confirmation emails. Status: early development, nothing released.
   content (no SVG; no WebP, which the standard library does not decode),
   decoded whole, at most `catalog.MaxLogoSize` and `catalog.MaxLogoSide`
   pixels per side, served `private` and `immutable` under `?v=<version>`.
-  Deleting a logo asks first (`confirm.html`).
+  Deleting a logo asks first (`confirm.html`). A card shows its brand's
+  logo (`card.Card.BrandLogo`, the brand's version when it has one;
+  `cardView.LogoURL`) on the home stack, its hero and the offline views,
+  in a white `logo-chip` whatever the brand color, with `width` and
+  `height` (lazy in lists), its alt the brand's name; the name stays
+  visible next to it, `aria-hidden` so that it is said once. The `img`
+  names the name's element in `data-logo`: when the logo does not load,
+  `js/copy.js` removes the chip and reads the name again (`logoChip` does
+  the same offline). Without a logo, the name stands alone.
 - Providers (name, site, fees and limits as free text) and offers are
   shared the same way (`updated_by`, logs of old -> new values, provider
   names unique by `naming.Key`). An offer's `checked_on` is at most
@@ -252,9 +260,13 @@ cards from confirmation emails. Status: early development, nothing released.
 - Offline copy (`js/snapshot.js`, `/offline/cards`, settings page): opt-in
   per device and user (localStorage, off by default), it holds the active
   cards (not archived, expired, spent nor used, with a code) with their
-  codes, unencrypted, in IndexedDB, and their barcode images in the Cache
-  Storage `kartenn-snapshot`, which the service worker serves without
-  network; never an attachment. `/offline/cards` requires the session (401
+  codes, unencrypted, in IndexedDB, and their barcode images and brand
+  logos (`logoOf`, `/brands/{id}/logo?v=<version>` only, at most
+  `MAX_LOGOS`; a logo that fails to be fetched or stored is left out, a
+  barcode fails the refresh) in the Cache Storage `kartenn-snapshot`,
+  which the service worker serves without network, behind a 502, 503 or
+  504, or after `NETWORK_TIMEOUT` of silence (`copied`); never an
+  attachment. `/offline/cards` requires the session (401
   for scripts, not a redirection), is `no-store`, logs one `offline copy
   sent` line (user, count, card ids), and writes its texts in the user's
   language. Pages refresh the copy at most every `MAX_AGE`, or after a
