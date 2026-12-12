@@ -14,7 +14,7 @@ import (
 )
 
 // offlineSnapshot is what a device that opted in keeps of the cards of its
-// user, to show the home list and the checkout screen without network
+// user, to show the home list and the card pages without network
 // (js/snapshot.js). Its texts are in the user's language.
 type offlineSnapshot struct {
 	// User is the user the snapshot belongs to.
@@ -41,11 +41,10 @@ type offlineCard struct {
 	FaceValue int64 `json:"faceValue"`
 	// ExpiresOn is the last valid day, YYYY-MM-DD, empty when none.
 	ExpiresOn string `json:"expiresOn,omitempty"`
-	// Amount, Sub and Detail are the texts of the home list (the amount
-	// and the line under the brand) and of the checkout screen.
+	// Amount and Sub are the texts of the home list and of the card page:
+	// the amount and the line under it.
 	Amount string `json:"amount,omitempty"`
 	Sub    string `json:"sub"`
-	Detail string `json:"detail"`
 	Last4  string `json:"last4,omitempty"`
 	Number string `json:"number,omitempty"`
 	// NumberGroups is the number in groups of 4 characters.
@@ -156,7 +155,7 @@ func (s *Server) offlineCards(w http.ResponseWriter, r *http.Request) {
 }
 
 // newOfflineCard is the snapshot of a card, with its texts in the user's
-// language, as the home list and the checkout screen write them.
+// language, as the home list and the card page write them.
 func newOfflineCard(l *i18n.Locale, v cardView, secrets card.Secrets) offlineCard {
 	oc := offlineCard{
 		ID: v.ID, Kind: v.Kind, Brand: v.Brand, Label: v.Label, Wallet: v.WalletName,
@@ -166,31 +165,25 @@ func newOfflineCard(l *i18n.Locale, v cardView, secrets card.Secrets) offlineCar
 	if v.WalletPersonal {
 		oc.Wallet = l.T("wallets.personal")
 	}
-	var sub, detail []string
+	var sub []string
 	if v.Label != "" {
-		sub, detail = append(sub, v.Label), append(detail, v.Label)
+		sub = append(sub, v.Label)
 	}
 	switch {
 	case v.Kind == card.Gift:
 		oc.Amount = l.Money(v.Balance())
-		detail = append(detail, l.T("checkout.available", oc.Amount))
 	case v.Kind == card.Voucher && v.FaceValue > 0:
 		oc.Amount = l.Money(v.FaceValue)
-		detail = append(detail, oc.Amount)
 	case v.Kind == card.Voucher:
 		oc.Amount = l.T("cards.kind.voucher.short")
-		detail = append(detail, l.T("cards.kind.voucher"))
-	default:
-		detail = append(detail, l.T("cards.kind."+string(v.Kind)))
 	}
 	if v.HasExpiry() {
 		oc.ExpiresOn = v.ExpiresOn.Format(dateLayout)
-		expires := l.T("checkout.expires", l.Date(v.ExpiresOn))
-		sub, detail = append(sub, expires), append(detail, expires)
+		sub = append(sub, l.T("checkout.expires", l.Date(v.ExpiresOn)))
 	} else {
 		sub = append(sub, l.T("cards.kind."+string(v.Kind)))
 	}
-	oc.Sub, oc.Detail = strings.Join(sub, " · "), strings.Join(detail, " · ")
+	oc.Sub = strings.Join(sub, " · ")
 	if v.HasBarcode() {
 		oc.BarcodeFormat = string(v.BarcodeFormat)
 		oc.BarcodeValue = secrets.Barcode()

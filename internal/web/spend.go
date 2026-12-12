@@ -90,6 +90,11 @@ func (s *Server) spend(w http.ResponseWriter, r *http.Request) {
 		Card: s.newCardView(c), Amount: r.PostFormValue("amount"), On: r.PostFormValue("on"), Note: r.PostFormValue("note"),
 		Errors: map[string]string{},
 	}
+	if _, ok := r.PostForm["on"]; !ok {
+		// The form of the card page has no day: today, in the time zone
+		// of the instance when the spending is recorded.
+		page.On = s.today().Format(dateLayout)
+	}
 	sp := card.Spending{Note: page.Note}
 	var parsed bool
 	if sp.Amount, parsed = money.Parse(page.Amount); !parsed || sp.Amount == 0 {

@@ -14,7 +14,8 @@ Kartenn ships as a container image, `ghcr.io/aohzan/kartenn`, for
 
 - Gift cards with their balance and spending history, vouchers and loyalty
   cards; price paid and discount; card number, PIN, barcode or QR code shown
-  full screen at the checkout; attached PDF and images; expiry date.
+  as soon as the card is opened, with the spending entered on the same page;
+  attached PDF and images; expiry date.
 - Wallets shared between users (a household, parents...), joined through
   invite links.
 - Brands, card providers and their discounts, entered by hand, with the
@@ -318,8 +319,8 @@ network is missing.
 on the device: those not archived, expired, spent nor used, that have a
 code. The copy holds what the checkout needs: brand, kind, balance, expiry,
 number, PIN and barcode (value and image), never the attachments. Without
-network, the home page lists these cards and their checkout screen shows
-the codes, marked offline and read only: spending, editing and every other
+network, the home page lists these cards and their page shows the codes,
+marked offline and read only: spending, editing and every other
 page need the network.
 
 The setting is off by default, and belongs to the device and the user who
@@ -327,8 +328,9 @@ turned it on. The copy is refreshed while the user browses online (at most
 every 5 minutes, and after each change). Logging out, the end of the
 session (the next visit online lands on the login page) and turning the
 setting off erase the copy and the setting: after logging in again, turn
-it on again. With a copy on the device, the home page and the checkout
-screens show it when the network does not answer within 4 seconds.
+it on again. With a copy on the device, the home page and the pages of the
+cards in the copy show it when the network does not answer within 4
+seconds, except right after a form: that page waits for the network.
 
 **Security trade-off**: the server keeps the codes encrypted, but this copy
 is stored unencrypted in the browser (IndexedDB and Cache Storage). Whoever

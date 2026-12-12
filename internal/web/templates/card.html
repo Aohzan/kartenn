@@ -19,13 +19,44 @@
 <p class="hero-sub">{{with $card.Label}}{{.}} · {{end}}{{.L.T "cards.kind.loyalty"}}</p>
 {{end}}
 </header>
+{{if $card.HasCodes}}{{$s := .Data.Secrets}}<section class="card-codes {{brand $card.BrandID}}" aria-label="{{.L.T "checkout.codes"}}">
+{{if or $card.Used $card.Expired}}<p class="codes-warning" role="alert">{{if $card.Used}}{{if eq $card.Kind "gift"}}{{.L.T "cards.spent"}}{{else}}{{.L.T "cards.used"}}{{end}}{{else}}{{.L.T "checkout.expired"}}{{end}}</p>{{end}}
+{{if or $card.HasBarcode $s.Number}}<div class="codes-frame">
+<div class="codes-code">
+{{if $card.HasBarcode}}<img class="codes-barcode{{if .Data.Square}} codes-barcode-square{{end}}" src="/cards/{{$card.ID}}/barcode" alt="{{.L.T "checkout.barcode" (.L.T (printf "barcode.%s" $card.BarcodeFormat))}}">{{end}}
+{{with $s.Number}}<data class="codes-number" id="codes-number" value="{{.}}">{{group .}}</data>{{end}}
+</div>
+</div>{{end}}
+<div class="codes-tools">
+{{with $s.Number}}<button class="codes-button" type="button" data-copy="codes-number" data-copied="{{$.L.T "checkout.copied"}}" hidden>{{$.L.T "checkout.copy_number"}}</button>{{end}}
+<p class="codes-pill" data-wake data-awake="{{.L.T "checkout.awake"}}">{{.L.T "checkout.brightness"}}</p>
+</div>
+{{with $s.PIN}}<details class="codes-pin">
+<summary><span class="codes-pin-label">{{$.L.T "checkout.pin"}}</span><span class="codes-pin-hidden" aria-hidden="true">••••</span><span class="codes-button">{{$.L.T "checkout.pin.show"}}</span></summary>
+<div class="codes-pin-row">
+<data class="codes-pin-value" id="codes-pin" value="{{.}}">{{.}}</data>
+<button class="codes-button codes-button-light" type="button" data-copy="codes-pin" data-copied="{{$.L.T "checkout.copied"}}" hidden>{{$.L.T "checkout.copy_pin"}}</button>
+</div>
+</details>{{end}}
+</section>
+<script src="{{asset "js/wake.js"}}" defer></script>{{end}}
 <div class="card-body">
-{{if not $card.Archived}}<div class="card-actions">
-{{if $card.HasCodes}}<a class="action-main" href="/cards/{{$card.ID}}/checkout">{{.L.T "checkout.link"}}</a>{{end}}
-{{if eq $card.Kind "gift"}}{{if gt $card.Balance 0}}<a class="action-round" href="/cards/{{$card.ID}}/spend" aria-label="{{.L.T "spend.link"}}" title="{{.L.T "spend.link"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></a>{{end}}
-{{else if eq $card.Kind "voucher"}}{{if $card.Used}}<form method="post" action="/cards/{{$card.ID}}/unuse"><button class="action-secondary" type="submit">{{.L.T "cards.unuse"}}</button></form>
-{{else}}<form{{if not $card.HasCodes}} class="action-form"{{end}} method="post" action="/cards/{{$card.ID}}/use"><button class="{{if $card.HasCodes}}action-secondary{{else}}action-main{{end}}" type="submit">{{.L.T "cards.use"}}</button></form>{{end}}
-{{end}}</div>{{end}}
+{{if eq $card.Kind "gift"}}{{with .Data.Capped}}<p class="notice" role="alert">{{$.L.T "spend.capped" ($.L.Money .)}}</p>{{end}}{{end}}
+{{if not $card.Archived}}{{if eq $card.Kind "gift"}}{{if gt $card.Balance 0}}<form class="quick-spend" method="post" action="/cards/{{$card.ID}}/transactions" data-keypad data-balance="{{$card.Balance}}" data-lang="{{.L.Lang}}" data-decimal="{{.L.T "format.decimal"}}" data-after="{{.L.T "spend.after" "%s"}}" data-over="{{.L.T "spend.over" "%s"}}">
+<label class="field-label" for="amount">{{.L.T "spend.amount"}}</label>
+<input class="field quick-spend-amount amount" id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off" required placeholder="{{.L.T "spend.amount.placeholder"}}" aria-describedby="spend-after">
+<p class="spend-after" id="spend-after" aria-live="polite" aria-atomic="true">{{.L.T "spend.balance" (.L.Money $card.Balance)}}</p>
+<div class="quick-spend-more">
+<button class="choice" type="button" data-fill hidden>{{.L.T "spend.all"}}</button>
+<a class="choice" href="/cards/{{$card.ID}}/spend">{{.L.T "spend.more"}}</a>
+</div>
+<button class="action-main" type="submit">{{.L.T "spend.submit"}}</button>
+</form>
+<script src="{{asset "js/keypad.js"}}" defer></script>{{end}}
+{{else if eq $card.Kind "voucher"}}<div class="card-actions">
+{{if $card.Used}}<form method="post" action="/cards/{{$card.ID}}/unuse"><button class="action-secondary" type="submit">{{.L.T "cards.unuse"}}</button></form>
+{{else}}<form class="action-form" method="post" action="/cards/{{$card.ID}}/use"><button class="action-main" type="submit">{{.L.T "cards.use"}}</button></form>{{end}}
+</div>{{end}}{{end}}
 {{if $card.Archived}}<p class="notice">{{.L.T "cards.archived_on" (.L.Date (local $card.ArchivedAt))}}</p>{{end}}
 {{with .Data.Duplicates}}<div class="alert" role="alert">
 <p>{{$.L.N "cards.duplicates" (len .)}}</p>
@@ -39,7 +70,7 @@
 <a class="tile" href="/wallets/{{$card.WalletID}}"><span class="tile-label">{{.L.N "cards.wallet" .Data.Members}}</span><span class="tile-value amount">{{if $card.WalletPersonal}}{{.L.T "wallets.personal"}}{{else}}{{$card.WalletName}}{{end}}</span></a>
 </div>
 {{with $card.Notes}}<p class="card-notes">{{.}}</p>{{end}}
-{{if eq $card.Kind "gift"}}{{with .Data.Capped}}<p class="notice" role="status">{{$.L.T "spend.capped" ($.L.Money .)}}</p>{{end}}
+{{if eq $card.Kind "gift"}}
 <h2 class="history-title">{{.L.T "cards.history"}}</h2>
 <ul class="history">
 {{range .Data.Transactions}}<li class="history-item">

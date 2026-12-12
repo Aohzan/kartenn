@@ -2,9 +2,9 @@
 {{define "main"}}
 {{/* Shown by the service worker for any page without network. Without a
      copy of the cards on the device, it says so; with one, js/offline.js
-     lists them, or shows the checkout screen of /cards/{id}/checkout. It is
+     lists them, or shows the card of /cards/{id} as its page does. It is
      the same for everyone: the cards come from the device only. */}}
-<div class="offline" data-offline data-expired="{{.L.T "checkout.expired"}}">
+<div class="offline" data-offline data-expired="{{.L.T "checkout.expired"}}" data-wake-script="{{asset "js/wake.js"}}">
 <section class="error-page offline-home" data-offline-home>
 <div class="offline-none" data-offline-none>
 <p class="error-code">{{.L.T "offline.badge"}}</p>
@@ -21,31 +21,40 @@
 </div>
 <a class="button" href="">{{.L.T "offline.retry"}}</a>
 </section>
-<article class="checkout" data-offline-checkout hidden>
-<div class="checkout-head">
-<a class="checkout-round" href="/" aria-label="{{.L.T "checkout.close"}}" title="{{.L.T "checkout.close"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
-<p class="checkout-pill" data-wake data-awake="{{.L.T "checkout.awake"}}">{{.L.T "checkout.brightness"}}</p>
+<article class="card-page" data-offline-card-view hidden>
+<header class="card-hero">
+<div class="hero-bar">
+<a class="hero-button" href="/" aria-label="{{.L.T "cards.back"}}" title="{{.L.T "cards.back"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+<h1 class="hero-title" data-offline-brand>{{.L.T "offline.title"}}</h1>
+<span class="hero-space" aria-hidden="true"></span>
 </div>
-<p class="checkout-offline">{{.L.T "offline.banner"}}</p>
-<h1 class="checkout-brand" data-offline-brand>{{.L.T "offline.title"}}</h1>
-<p class="checkout-sub" data-offline-detail></p>
-<p class="checkout-warning" role="alert" data-offline-missing hidden>{{.L.T "offline.missing"}}</p>
-<p class="checkout-warning" role="alert" data-offline-expired hidden>{{.L.T "checkout.expired"}}</p>
-<div class="checkout-frame" data-offline-frame hidden>
-<div class="checkout-code" data-offline-code>
-<data class="checkout-number" id="checkout-number" value="" data-offline-number></data>
+<p class="hero-amount amount" data-offline-amount hidden></p>
+<p class="hero-sub" data-offline-sub></p>
+</header>
+<section class="card-codes" aria-label="{{.L.T "checkout.codes"}}">
+<p class="offline-banner">{{.L.T "offline.banner"}}</p>
+<p class="codes-warning" role="alert" data-offline-missing hidden>{{.L.T "offline.missing"}}</p>
+<p class="codes-warning" role="alert" data-offline-expired hidden>{{.L.T "checkout.expired"}}</p>
+<div class="codes-frame" data-offline-frame hidden>
+<div class="codes-code" data-offline-code>
+<data class="codes-number" id="codes-number" value="" data-offline-number></data>
 </div>
 </div>
-<div class="checkout-tools">
-<button class="checkout-button" type="button" data-copy="checkout-number" data-copied="{{.L.T "checkout.copied"}}" data-offline-copy hidden>{{.L.T "checkout.copy_number"}}</button>
+<div class="codes-tools">
+<button class="codes-button" type="button" data-copy="codes-number" data-copied="{{.L.T "checkout.copied"}}" data-offline-copy hidden>{{.L.T "checkout.copy_number"}}</button>
+<p class="codes-pill" data-wake data-awake="{{.L.T "checkout.awake"}}" data-offline-wake hidden>{{.L.T "checkout.brightness"}}</p>
 </div>
-<details class="checkout-pin" data-offline-pin hidden>
-<summary><span class="checkout-pin-label">{{.L.T "checkout.pin"}}</span><span class="checkout-pin-hidden" aria-hidden="true">••••</span><span class="checkout-button">{{.L.T "checkout.pin.show"}}</span></summary>
-<div class="checkout-pin-row">
-<data class="checkout-pin-value" id="checkout-pin" value="" data-offline-pin-value></data>
-<button class="checkout-button checkout-button-light" type="button" data-copy="checkout-pin" data-copied="{{.L.T "checkout.copied"}}" hidden>{{.L.T "checkout.copy_pin"}}</button>
+<details class="codes-pin" data-offline-pin hidden>
+<summary><span class="codes-pin-label">{{.L.T "checkout.pin"}}</span><span class="codes-pin-hidden" aria-hidden="true">••••</span><span class="codes-button">{{.L.T "checkout.pin.show"}}</span></summary>
+<div class="codes-pin-row">
+<data class="codes-pin-value" id="codes-pin" value="" data-offline-pin-value></data>
+<button class="codes-button codes-button-light" type="button" data-copy="codes-pin" data-copied="{{.L.T "checkout.copied"}}" hidden>{{.L.T "checkout.copy_pin"}}</button>
 </div>
 </details>
+</section>
+<div class="card-body">
+<p class="empty-text">{{.L.T "offline.readonly"}}</p>
+</div>
 </article>
 <template data-offline-card>
 <li><a class="stack-card" href="/">
@@ -65,5 +74,4 @@
 </div>
 <script type="module" src="{{asset "js/offline.js"}}"></script>
 <script src="{{asset "js/copy.js"}}" defer></script>
-<script src="{{asset "js/checkout.js"}}" defer></script>
 {{end}}

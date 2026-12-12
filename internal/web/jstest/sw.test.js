@@ -9,9 +9,9 @@ const source = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 const ORIGIN = "https://kartenn.example.org";
 
 // worker loads sw.js. network answers fetch; copy tells whether the offline
-// copy of the cards exists; offlineLang is the language of the cached
-// offline page, none when undefined; vapidKey is VAPID_KEY.
-function worker({ network, copy = false, offlineLang = "fr", windows = [], vapidKey = "AQID" }) {
+// copy of the cards exists, ids are its cards; offlineLang is the language
+// of the cached offline page, none when undefined; vapidKey is VAPID_KEY.
+function worker({ network, copy = false, ids = [3], offlineLang = "fr", windows = [], vapidKey = "AQID" }) {
   const listeners = {};
   const timers = [];
   const fetched = [];
@@ -50,7 +50,12 @@ function worker({ network, copy = false, offlineLang = "fr", windows = [], vapid
       },
     },
     caches: {
-      match: async (url) => stored.get(url),
+      match: async (url, options) => {
+        if (url === "/offline/copy.json") {
+          return copy && options?.cacheName === "kartenn-snapshot" ? Response.json(ids) : undefined;
+        }
+        return stored.get(url);
+      },
       has: async (name) => name === "kartenn-snapshot" && copy,
       open: async () => cache,
     },
@@ -67,11 +72,12 @@ function worker({ network, copy = false, offlineLang = "fr", windows = [], vapid
   });
   vm.runInContext(source, context);
 
-  // navigate returns the answer of the worker to a navigation to path.
-  const navigate = (path) => {
+  // navigate returns the answer of the worker to a navigation to path,
+  // undefined when the worker leaves it to the browser.
+  const navigate = (path, method = "GET") => {
     let answer;
     listeners.fetch({
-      request: { method: "GET", mode: "navigate", url: ORIGIN + path },
+      request: { method, mode: "navigate", url: ORIGIN + path },
       respondWith: (promise) => (answer = promise),
     });
     return answer;
@@ -115,8 +121,8 @@ describe("navigations", () => {
     const w = worker({ network: async () => new Response("bad gateway", { status: 502 }), offlineLang: null });
     assert.equal((await w.navigate("/")).status, 502);
   });
-  it("show the copy when a checkout screen waits for the network", async () => {
-    for (const path of ["/", "/cards/3/checkout"]) {
+  it("show the copy when a card page waits for the network", async () => {
+    for (const path of ["/", "/cards/3", "/cards/3/checkout"]) {
       const w = worker({ network: never, copy: true });
       const answer = w.navigate(path);
       await flush();
@@ -128,13 +134,26 @@ describe("navigations", () => {
   });
   it("wait for the network without a copy, or for another page", async () => {
     let w = worker({ network: never });
-    w.navigate("/cards/3/checkout");
-    await flush();
-    assert.equal(w.timers.length, 0);
-    w = worker({ network: never, copy: true });
     w.navigate("/cards/3");
     await flush();
     assert.equal(w.timers.length, 0);
+    for (const path of ["/cards/3/edit", "/cards/3/spend", "/brands", "/cards/4", "/cards/4/checkout"]) {
+      w = worker({ network: never, copy: true });
+      w.navigate(path);
+      await flush();
+      assert.equal(w.timers.length, 0, path);
+    }
+  });
+  it("wait for the network after a form, once", async () => {
+    const w = worker({ network: never, copy: true });
+    // The worker leaves the POST to the browser; the server redirects it.
+    assert.equal(w.navigate("/cards/3/transactions", "POST"), undefined);
+    w.navigate("/cards/3");
+    await flush();
+    assert.equal(w.timers.length, 0);
+    w.navigate("/cards/3");
+    await flush();
+    assert.equal(w.timers.length, 1);
   });
 });
 

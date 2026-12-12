@@ -1,6 +1,9 @@
-// Keypad of the spending page: the keys type cents, as at a cash register
-// ("1", "7", "6", "0" is 17.60), and the balance after the spending shows
-// below. Without JavaScript the amount field is a plain decimal input.
+// Spending forms, on the spending page and the card page: the balance after
+// the spending shows below the amount once it is typed, and a button fills
+// in the whole balance. The keypad of the spending page types cents, as at a
+// cash register ("1", "7", "6", "0" is 17.60). A form is sent once: a second
+// tap does not record the spending twice. Without JavaScript the amount
+// field is a plain decimal input.
 "use strict";
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -42,23 +45,44 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  keypad.hidden = false;
   fill.hidden = false;
-  // The keypad replaces the keyboard of the phone.
-  input.setAttribute("inputmode", "none");
-  keypad.addEventListener("click", (event) => {
-    const key = event.target.closest("button[data-key]");
-    if (!key) {
-      return;
-    }
-    const c = cents();
-    if (key.dataset.key === "back") {
-      show(Math.floor(c / 10));
-    } else {
-      show(Math.min(c * 10 ** key.dataset.key.length + Number(key.dataset.key), max));
-    }
-  });
+  if (keypad) {
+    keypad.hidden = false;
+    // The keypad replaces the keyboard of the phone.
+    input.setAttribute("inputmode", "none");
+    keypad.addEventListener("click", (event) => {
+      const key = event.target.closest("button[data-key]");
+      if (!key) {
+        return;
+      }
+      const c = cents();
+      if (key.dataset.key === "back") {
+        show(Math.floor(c / 10));
+      } else {
+        show(Math.min(c * 10 ** key.dataset.key.length + Number(key.dataset.key), max));
+      }
+    });
+  }
   fill.addEventListener("click", () => show(balance));
   input.addEventListener("input", update);
-  update();
+  // No update on load: the balance the server wrote stays, and the live
+  // region says nothing until the amount changes.
+
+  const submit = form.querySelector('button[type="submit"]');
+  let sent = false;
+  form.addEventListener("submit", (event) => {
+    if (sent) {
+      event.preventDefault();
+      return;
+    }
+    sent = true;
+    submit.disabled = true;
+  });
+  // Back to this page from the history: the form can be sent again.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      sent = false;
+      submit.disabled = false;
+    }
+  });
 });

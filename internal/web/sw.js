@@ -6,8 +6,9 @@
 // - Pages always come from the network; without network, or behind a proxy
 //   that cannot reach Kartenn, the offline page is shown instead. It is
 //   cached again in the language of the pages (message offlineLang). With
-//   an offline copy of the cards, the home page and the checkout screens
-//   do not wait for a slow network more than NETWORK_TIMEOUT.
+//   an offline copy of the cards, the home page and the pages of the cards
+//   in the copy do not wait for a slow network more than NETWORK_TIMEOUT,
+//   but after a form: the page it leads to shows what the form changed.
 // - The barcode images of the offline copy of the cards (js/snapshot.js),
 //   cached by the pages, are served from their cache without network.
 // - Nothing else is cached: the pages of a logged in user are no-store.
@@ -19,6 +20,8 @@ const STATIC_CACHE = `kartenn-static-${VERSION}`;
 // SNAPSHOT_CACHE is the CACHE of js/snapshot.js, which fills and clears it.
 const SNAPSHOT_CACHE = "kartenn-snapshot";
 const BARCODE = /^\/cards\/\d+\/barcode$/;
+// INDEX is the INDEX of js/snapshot.js: the ids of the cards of the copy.
+const INDEX = "/offline/copy.json";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -86,17 +89,44 @@ const fromNetwork = (request) =>
 
 // QUICK are the pages the offline copy stands in for: with a copy on the
 // device, a network still silent after NETWORK_TIMEOUT shows the copy, so
-// that a card comes up at the checkout of a shop without signal.
-const QUICK = /^\/$|^\/cards\/\d+\/checkout$/;
+// that a card comes up at the checkout of a shop without signal. The page
+// of a card (also under the former checkout screen) only when the card is
+// in the copy.
+const QUICK = /^\/$|^\/cards\/(\d+)(?:\/checkout)?$/;
 const NETWORK_TIMEOUT = 4000;
+
+// postedAt is when a form was last posted by a navigation: the page it
+// redirects to waits for the network, within AFTER_POST, once.
+let postedAt = 0;
+const AFTER_POST = 60000;
+
+// inCopy tells whether the card id is in the offline copy.
+const inCopy = (id) =>
+  caches
+    .match(INDEX, { cacheName: SNAPSHOT_CACHE })
+    .then((index) => (index ? index.json() : []))
+    .then(
+      (ids) => Array.isArray(ids) && ids.includes(id),
+      () => false,
+    );
+
+// standsIn tells whether the copy may stand in for the page of url.
+const standsIn = (url) => {
+  const m = QUICK.exec(url.pathname);
+  if (!m) {
+    return Promise.resolve(false);
+  }
+  if (Date.now() - postedAt < AFTER_POST) {
+    postedAt = 0;
+    return Promise.resolve(false);
+  }
+  return m[1] === undefined ? caches.has(SNAPSHOT_CACHE) : inCopy(Number(m[1]));
+};
 
 // page answers a navigation.
 const page = (request, url) => {
   const network = fromNetwork(request);
-  if (!QUICK.test(url.pathname)) {
-    return network;
-  }
-  return caches.has(SNAPSHOT_CACHE).then((copy) => {
+  return standsIn(url).then((copy) => {
     if (!copy) {
       return network;
     }
@@ -111,6 +141,10 @@ const page = (request, url) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
+  if (request.mode === "navigate" && request.method === "POST" && url.origin === self.location.origin) {
+    postedAt = Date.now(); // the network answers, the next page waits for it
+    return;
+  }
   if (request.method !== "GET" || url.origin !== self.location.origin) {
     return;
   }

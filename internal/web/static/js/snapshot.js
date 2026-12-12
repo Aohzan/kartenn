@@ -18,6 +18,10 @@ const DB_STORE = "snapshot";
 const DB_KEY = "current";
 // CACHE holds the barcode images; sw.js names it too.
 export const CACHE = "kartenn-snapshot";
+// INDEX is the key, in CACHE, of the ids of the cards of the copy: the
+// service worker stands the copy in for those card pages only. sw.js names
+// it too; nothing is served at this path.
+export const INDEX = "/offline/copy.json";
 const OPT_IN = "kartenn.offline.user";
 const STORED = "kartenn.offline.stored";
 const STALE = "kartenn.offline.stale";
@@ -96,10 +100,10 @@ export function brandColors(card) {
   return { "--brand": card.color, "--on-brand": card.onColor };
 }
 
-// checkoutCard returns the id of the card whose checkout screen path is,
-// or null for another page.
-export function checkoutCard(path) {
-  const m = /^\/cards\/(\d+)\/checkout$/.exec(path);
+// cardOfPath returns the id of the card whose page path is, also under the
+// path of the former checkout screen, or null for another page.
+export function cardOfPath(path) {
+  const m = /^\/cards\/(\d+)(?:\/checkout)?$/.exec(path);
   return m ? Number(m[1]) : null;
 }
 
@@ -249,10 +253,12 @@ async function fetchSnapshot(user) {
   if (!current()) {
     return null; // the erasure deletes the database once this page closes it
   }
+  const index = new URL(INDEX, location.href).href;
+  await cache.put(index, Response.json(snapshot.cards.map((c) => c.id)));
   store?.setItem(STORED, String(user));
   store?.removeItem(STALE);
   for (const request of await cache.keys()) {
-    if (!wanted.has(request.url)) {
+    if (!wanted.has(request.url) && request.url !== index) {
       await cache.delete(request);
     }
   }

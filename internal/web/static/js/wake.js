@@ -1,10 +1,11 @@
-// Checkout screen: keeps the screen on while the page is shown, with the
-// Screen Wake Lock API, and says so in the pill that otherwise asks for
-// full brightness (no web API sets it). Browsers release the lock when the
-// page is hidden: it is requested again when the page comes back.
+// Card codes, on the card page and its offline copy: keeps the screen on
+// while the page is shown, with the Screen Wake Lock API, and says so in the
+// pill that otherwise asks for full brightness (no web API sets it).
+// Browsers release the lock when the page is hidden: it is requested again
+// when the page comes back. offline.js loads it once the card is found.
 "use strict";
 
-document.addEventListener("DOMContentLoaded", () => {
+const keepAwake = () => {
   const pill = document.querySelector("[data-wake]");
   if (!pill || !("wakeLock" in navigator)) {
     return;
@@ -31,4 +32,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   request();
-});
+};
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", keepAwake);
+} else {
+  keepAwake();
+}

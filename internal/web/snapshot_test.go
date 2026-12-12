@@ -89,14 +89,14 @@ func TestSnapshotHoldsTheActiveCards(t *testing.T) {
 	g := got[gift]
 	if g.Kind != "gift" || g.Brand != "Ikea" || !color.MatchString(g.Color) || !color.MatchString(g.OnColor) ||
 		g.Wallet != "Personnel" || g.Balance != 3000 || g.FaceValue != 3000 || g.ExpiresOn != "2027-11-04" ||
-		g.Amount != "30,00\u00a0€" || g.Sub != "exp. 04/11/2027" || g.Detail != "30,00\u00a0€ disponibles · exp. 04/11/2027" ||
+		g.Amount != "30,00\u00a0€" || g.Sub != "exp. 04/11/2027" ||
 		g.Last4 != "6789" || g.Number != testNumber || g.NumberGroups != "1234 5678 9012 3456 789" || g.PIN != testPIN ||
 		g.BarcodeFormat != "code128" || g.BarcodeValue != testNumber || g.Barcode != fmt.Sprintf("/cards/%d/barcode?v=1", gift) ||
 		g.BarcodeAlt != "Code-barres Code 128 de la carte" || g.Square {
 		t.Errorf("gift card %+v", g)
 	}
 	l := got[loyalty]
-	if l.Kind != "loyalty" || l.Amount != "" || l.Sub != "Famille · Carte de fidélité" || l.Detail != "Famille · Carte de fidélité" ||
+	if l.Kind != "loyalty" || l.Amount != "" || l.Sub != "Famille · Carte de fidélité" ||
 		l.Number != "LOYAL-42" || l.PIN != "" || !l.Square || l.ExpiresOn != "" {
 		t.Errorf("loyalty card %+v", l)
 	}
@@ -151,7 +151,7 @@ func TestSnapshotFollowsTheWallets(t *testing.T) {
 		t.Fatalf("Bob, member of Foyer, sees %+v", s.Cards)
 	}
 	en := bob.do(http.MethodGet, "/offline/cards", http.Header{"Accept-Language": {"en"}}).Body.String()
-	if !strings.Contains(en, `"count":"1 card"`) || !strings.Contains(en, `"detail":"€30.00 available · exp. 4 Nov 2027"`) {
+	if !strings.Contains(en, `"count":"1 card"`) || !strings.Contains(en, `"sub":"exp. 4 Nov 2027"`) {
 		t.Errorf("snapshot in English: %s", en)
 	}
 }
@@ -195,9 +195,9 @@ func TestOfflinePageHoldsTheTextsOfTheScripts(t *testing.T) {
 	page := b.page("/offline")
 	for _, want := range []string{
 		"<title>Hors ligne · Kartenn</title>", "Pas de réseau", "activez « Cartes hors ligne »",
-		`data-offline-cards hidden`, `data-offline-checkout hidden`, "Hors ligne · lecture seule",
-		"Cette carte n’est pas dans la ", "Cette carte a expiré.", `data-copy="checkout-number"`,
-		`<template data-offline-card>`, `/js/offline.js"></script>`, `/js/checkout.js" defer>`, `/js/copy.js" defer>`,
+		`data-offline-cards hidden`, `data-offline-card-view hidden`, "Hors ligne · lecture seule",
+		"Cette carte n’est pas dans la ", "Cette carte a expiré.", `data-copy="codes-number"`, `aria-label="Retour aux cartes"`,
+		`<template data-offline-card>`, `/js/offline.js"></script>`, `data-wake-script="/static/`, `data-offline-wake hidden`, `/js/copy.js" defer>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("offline page without %q:\n%s", want, page)

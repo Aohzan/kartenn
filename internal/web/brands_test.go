@@ -43,7 +43,7 @@ func TestCardsGetTheColorOfTheirBrand(t *testing.T) {
 	id := alice.createCard(giftForm(a.personalID(t, "Alice")))
 	ikea := a.brandID(t, "Ikea")
 	class := fmt.Sprintf("brand-id-%d", ikea)
-	for _, target := range []string{"/", cardPath(id), cardPath(id) + "/checkout", cardPath(id) + "/spend"} {
+	for _, target := range []string{"/", cardPath(id), cardPath(id) + "/spend"} {
 		if page := alice.page(target); !strings.Contains(page, class) || !strings.Contains(page, `href="/brands.css"`) {
 			t.Errorf("%s without %s and /brands.css", target, class)
 		}
