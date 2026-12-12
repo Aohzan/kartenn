@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.0](https://github.com/Aohzan/kartenn/compare/v0.11.0...v0.12.0) (2026-12-12)
+
+### Features
+
+* show the brand logos on the cards ([3a8b4a4](https://github.com/Aohzan/kartenn/commit/3a8b4a4a1f23823ab15921af8be3ac346ca22a96))
+
+### Bug Fixes
+
+* name brand logos by their content in their URL ([8fb7f10](https://github.com/Aohzan/kartenn/commit/8fb7f10c9ab709eb6a4b202e9864015570ae156f))
+* never give a new card the barcode URL of a deleted one ([28f3f35](https://github.com/Aohzan/kartenn/commit/28f3f355d4e7404e761c9248fe3d4c4f83d9695c))
+
 ## [0.11.0](https://github.com/Aohzan/kartenn/compare/v0.10.0...v0.11.0) (2026-12-12)
 
 ### Features
