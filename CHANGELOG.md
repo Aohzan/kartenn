@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.1](https://github.com/Aohzan/kartenn/compare/v0.12.0...v0.12.1) (2026-12-12)
+
+### Bug Fixes
+
+* keep room under the pages for the navigation and the safe area ([af5eeaa](https://github.com/Aohzan/kartenn/commit/af5eeaa7e3ecf7a557ea413bb43cd9105f19cea1))
+
 ## [0.12.0](https://github.com/Aohzan/kartenn/compare/v0.11.0...v0.12.0) (2026-12-12)
 
 ### Features
