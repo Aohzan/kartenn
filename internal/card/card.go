@@ -199,6 +199,17 @@ func (c Card) Balance() int64 {
 	return max(0, c.FaceValue-c.Spent)
 }
 
+// HasBarcode tells whether the card has a barcode to draw.
+func (c Card) HasBarcode() bool {
+	return c.BarcodeFormat != barcode.None
+}
+
+// HasCodes tells whether the card has something to show at the checkout:
+// a number, a PIN or a barcode.
+func (c Card) HasCodes() bool {
+	return c.HasNumber || c.HasPIN || c.HasBarcode()
+}
+
 // Used tells whether a voucher was used, or a gift card spent entirely.
 func (c Card) Used() bool {
 	switch c.Kind {

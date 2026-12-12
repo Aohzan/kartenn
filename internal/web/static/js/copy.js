@@ -1,4 +1,5 @@
-// Copy buttons: <button data-copy="<input id>" data-copied="<done text>" hidden>.
+// Copy buttons: <button data-copy="<id>" data-copied="<done text>" hidden>,
+// where the id is an input or a <data> element, whose value is copied.
 // They stay hidden where the clipboard is not available.
 "use strict";
 

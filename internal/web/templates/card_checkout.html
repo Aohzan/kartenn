@@ -1,0 +1,31 @@
+{{define "title"}}{{.L.T "checkout.page_title" .Data.Card.Brand}}{{end}}
+{{define "main"}}{{$card := .Data.Card}}{{$s := .Data.Secrets}}
+<article class="checkout brand-{{$card.Color}}" data-checkout>
+<div class="checkout-head">
+<a class="checkout-round" href="/cards/{{$card.ID}}" aria-label="{{.L.T "checkout.close"}}" title="{{.L.T "checkout.close"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+<p class="checkout-pill" data-wake data-awake="{{.L.T "checkout.awake"}}">{{.L.T "checkout.brightness"}}</p>
+</div>
+<h1 class="checkout-brand">{{$card.Brand}}</h1>
+<p class="checkout-sub">{{with $card.Label}}{{.}} · {{end}}{{if eq $card.Kind "gift"}}{{.L.T "checkout.available" (.L.Money $card.Balance)}}{{else if and (eq $card.Kind "voucher") $card.FaceValue}}{{.L.Money $card.FaceValue}}{{else}}{{.L.T (printf "cards.kind.%s" $card.Kind)}}{{end}}{{if $card.HasExpiry}} · {{.L.T "checkout.expires" (.L.Date $card.ExpiresOn)}}{{end}}</p>
+{{if or $card.Used $card.Expired}}<p class="checkout-warning" role="alert">{{if $card.Used}}{{if eq $card.Kind "gift"}}{{.L.T "cards.spent"}}{{else}}{{.L.T "cards.used"}}{{end}}{{else}}{{.L.T "checkout.expired"}}{{end}}</p>{{end}}
+{{if or $card.HasBarcode $s.Number}}<div class="checkout-frame">
+<div class="checkout-code">
+{{if $card.HasBarcode}}<img class="checkout-barcode{{if .Data.Square}} checkout-barcode-square{{end}}" src="/cards/{{$card.ID}}/barcode" alt="{{.L.T "checkout.barcode" (.L.T (printf "barcode.%s" $card.BarcodeFormat))}}">{{end}}
+{{with $s.Number}}<data class="checkout-number" id="checkout-number" value="{{.}}">{{group .}}</data>{{end}}
+</div>
+</div>{{end}}
+<div class="checkout-tools">
+{{with $s.Number}}<button class="checkout-button" type="button" data-copy="checkout-number" data-copied="{{$.L.T "checkout.copied"}}" hidden>{{$.L.T "checkout.copy_number"}}</button>{{end}}
+</div>
+{{with $s.PIN}}<details class="checkout-pin">
+<summary><span class="checkout-pin-label">{{$.L.T "checkout.pin"}}</span><span class="checkout-pin-hidden" aria-hidden="true">••••</span><span class="checkout-button">{{$.L.T "checkout.pin.show"}}</span></summary>
+<div class="checkout-pin-row">
+<data class="checkout-pin-value" id="checkout-pin" value="{{.}}">{{.}}</data>
+<button class="checkout-button checkout-button-light" type="button" data-copy="checkout-pin" data-copied="{{$.L.T "checkout.copied"}}" hidden>{{$.L.T "checkout.copy_pin"}}</button>
+</div>
+</details>{{end}}
+{{if and (eq $card.Kind "gift") (gt $card.Balance 0) (not $card.Archived)}}<a class="checkout-action" href="/cards/{{$card.ID}}/spend">{{.L.T "spend.submit"}}</a>
+{{else if and (eq $card.Kind "voucher") (not $card.Used) (not $card.Archived)}}<form class="checkout-action-form" method="post" action="/cards/{{$card.ID}}/use"><button class="checkout-action" type="submit">{{.L.T "cards.use"}}</button></form>{{end}}
+</article>
+<script src="{{asset "js/checkout.js"}}" defer></script>
+{{end}}

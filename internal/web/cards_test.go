@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"fmt"
+	"image/png"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -322,6 +324,8 @@ type cardRequest struct{ method, target string }
 func cardRoutes(id, transaction, attachment int64) []cardRequest {
 	p := cardPath(id)
 	return []cardRequest{
+		{http.MethodGet, p + "/checkout"},
+		{http.MethodGet, p + "/barcode"},
 		{http.MethodGet, fmt.Sprintf("%s/attachments/%d", p, attachment)},
 		{http.MethodPost, fmt.Sprintf("%s/attachments/%d/delete", p, attachment)},
 		{http.MethodPost, p + "/attachments"},
@@ -437,12 +441,13 @@ func TestCardPagesHaveNoInlineScriptOrStyle(t *testing.T) {
 	alice.mustLogin()
 	id := alice.createCard(giftForm(a.personalID(t, "Alice")))
 	pages := map[string]string{
-		"home":   alice.page("/"),
-		"card":   alice.page(cardPath(id)),
-		"new":    alice.page("/cards/new"),
-		"edit":   alice.page(cardPath(id) + "/edit"),
-		"delete": alice.page(cardPath(id) + "/delete"),
-		"spend":  alice.page(cardPath(id) + "/spend"),
+		"home":     alice.page("/"),
+		"card":     alice.page(cardPath(id)),
+		"new":      alice.page("/cards/new"),
+		"edit":     alice.page(cardPath(id) + "/edit"),
+		"delete":   alice.page(cardPath(id) + "/delete"),
+		"spend":    alice.page(cardPath(id) + "/spend"),
+		"checkout": alice.page(cardPath(id) + "/checkout"),
 	}
 	for name, body := range pages {
 		for _, bad := range []string{"<script>", "<style", " style=", " onclick=", " onload="} {
@@ -463,6 +468,12 @@ func TestCardPagesAreTranslated(t *testing.T) {
 	for _, want := range []string{"left of €30.00 · Gift card", "€27.60", "8%", "Expires on 4 Nov 2027", "in 338 days", "Added by Alice on 1 Dec 2026."} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("English card page without %q:\n%s", want, rec.Body)
+		}
+	}
+	rec = alice.do(http.MethodGet, cardPath(id)+"/checkout", en)
+	for _, want := range []string{"Checkout · Ikea · Kartenn", "€30.00 available · exp. 4 Nov 2027", "Turn the brightness up", `alt="Code 128 barcode of the card"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("English checkout without %q:\n%s", want, rec.Body)
 		}
 	}
 	rec = alice.do(http.MethodGet, "/", en)
@@ -820,5 +831,127 @@ func TestAttachmentsAreBounded(t *testing.T) {
 	}
 	if rec := alice.upload(cardPath(id)+"/attachments", "e-card.pdf", pdfFile); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "déjà le maximum") {
 		t.Errorf("one file too many: %d", rec.Code)
+	}
+}
+
+func TestCheckout(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	personal := a.personalID(t, "Alice")
+	id := alice.createCard(giftForm(personal))
+	if page := alice.page(cardPath(id)); !strings.Contains(page, fmt.Sprintf(`href="/cards/%d/checkout"`, id)) {
+		t.Errorf("card page without the checkout link:\n%s", page)
+	}
+
+	page := alice.page(cardPath(id) + "/checkout")
+	for _, want := range []string{
+		`<body class="checkout-body">`, `class="checkout brand-`, "<h1 class=\"checkout-brand\">Ikea</h1>", "30,00\u00a0€ disponibles · exp. 04/11/2027",
+		fmt.Sprintf(`<img class="checkout-barcode" src="/cards/%d/barcode"`, id),
+		`<data class="checkout-number" id="checkout-number" value="` + testNumber + `">1234 5678 9012 3456 789</data>`,
+		`data-copy="checkout-number"`, `<details class="checkout-pin">`, `value="` + testPIN + `">` + testPIN + `</data>`,
+		"Montez la luminosité au maximum", `data-awake="Écran maintenu allumé`, `/js/checkout.js" defer></script>`,
+		fmt.Sprintf(`href="/cards/%d/spend"`, id),
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("checkout without %q:\n%s", want, page)
+		}
+	}
+
+	// The barcode: a PNG black on white, never cached.
+	rec := alice.do(http.MethodGet, cardPath(id)+"/barcode", nil)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("barcode: %d, %v", rec.Code, rec.Header())
+	}
+	img, err := png.Decode(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := img.Bounds()
+	if b.Dx() < 300 || b.Dy() < 100 {
+		t.Errorf("barcode of %v", b)
+	}
+	if r, g, bl, _ := img.At(0, 0).RGBA(); r != 0xffff || g != 0xffff || bl != 0xffff {
+		t.Error("the quiet zone is not white")
+	}
+
+	// A loyalty card with a QR code of its own value; a voucher without
+	// barcode; a card without codes.
+	loyalty := url.Values{
+		"kind": {"loyalty"}, "brand": {"Biocoop"}, "number": {"LOYAL-42"}, "barcode_format": {"qr"},
+		"barcode_value": {"https://example.org/member/42"}, "wallet": {fmt.Sprint(personal)},
+	}
+	lid := alice.createCard(loyalty)
+	page = alice.page(cardPath(lid) + "/checkout")
+	if !strings.Contains(page, "checkout-barcode checkout-barcode-square") || strings.Contains(page, "checkout-pin") || strings.Contains(page, "/spend") {
+		t.Errorf("loyalty checkout:\n%s", page)
+	}
+	if rec := alice.do(http.MethodGet, cardPath(lid)+"/barcode", nil); rec.Code != http.StatusOK {
+		t.Errorf("QR code: %d", rec.Code)
+	}
+
+	voucher := giftForm(personal)
+	voucher.Set("kind", "voucher")
+	voucher.Set("barcode_format", "none")
+	vid := alice.createCard(voucher)
+	page = alice.page(cardPath(vid) + "/checkout")
+	if strings.Contains(page, "<img") || !strings.Contains(page, fmt.Sprintf(`action="/cards/%d/use"`, vid)) {
+		t.Errorf("voucher checkout:\n%s", page)
+	}
+	if rec := alice.do(http.MethodGet, cardPath(vid)+"/barcode", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("barcode of a card without one: %d, want 404", rec.Code)
+	}
+	mustSee(t, alice.post(cardPath(vid)+"/use", nil), cardPath(vid))
+	if page := alice.page(cardPath(vid) + "/checkout"); !strings.Contains(page, "Bon utilisé") || strings.Contains(page, "/use\"") {
+		t.Errorf("used voucher checkout:\n%s", page)
+	}
+
+	bare := url.Values{"kind": {"voucher"}, "brand": {"Cinéma"}, "barcode_format": {"none"}, "wallet": {fmt.Sprint(personal)}}
+	bid := alice.createCard(bare)
+	if page := alice.page(cardPath(bid)); strings.Contains(page, "/checkout") {
+		t.Errorf("card without codes links to the checkout:\n%s", page)
+	}
+	if rec := alice.do(http.MethodGet, cardPath(bid)+"/checkout", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("checkout of a card without codes: %d, want 404", rec.Code)
+	}
+}
+
+// TestCodesAreNeverLogged goes through every page of a card and checks
+// that its codes never reach the logs.
+func TestCodesAreNeverLogged(t *testing.T) {
+	var logs bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	form := giftForm(a.personalID(t, "Alice"))
+	form.Set("number", "KARTENN-SECRET-NUMBER-77")
+	form.Set("pin", "PIN-SECRET-9173")
+	form.Set("barcode_format", "qr")
+	form.Set("barcode_value", "https://example.org/secret-barcode")
+	id := alice.createCard(form)
+	alice.page(cardPath(id))
+	alice.page(cardPath(id) + "/edit")
+	alice.page(cardPath(id) + "/checkout")
+	alice.do(http.MethodGet, cardPath(id)+"/barcode", nil)
+	form.Set("version", "1")
+	form.Set("brand", "")
+	alice.post(cardPath(id), form) // invalid: the form comes back with the codes
+	form.Set("version", "0")
+	form.Set("brand", "Ikea")
+	alice.post(cardPath(id), form) // conflict
+	alice.createCard(form)         // duplicate number
+	alice.upload(cardPath(id)+"/attachments", "e-card.pdf", pdfFile)
+
+	// The edit form, the checkout screen and the barcode show the codes.
+	if n := strings.Count(logs.String(), "card codes shown"); n != 3 {
+		t.Errorf("%d views of the codes logged, want 3:\n%s", n, logs.String())
+	}
+	for _, secret := range []string{"SECRET-NUMBER", "PIN-SECRET", "secret-barcode", "made-up e-card"} {
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("the logs hold %q:\n%s", secret, logs.String())
+		}
 	}
 }
