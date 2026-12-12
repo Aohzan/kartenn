@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Aohzan/kartenn/internal/card"
+	"github.com/Aohzan/kartenn/internal/money"
 )
 
 // spendPage is the Data of templates/card_spend.html: the keypad of a
@@ -91,7 +92,7 @@ func (s *Server) spend(w http.ResponseWriter, r *http.Request) {
 	}
 	sp := card.Spending{Note: page.Note}
 	var parsed bool
-	if sp.Amount, parsed = parseAmount(page.Amount); !parsed || sp.Amount == 0 {
+	if sp.Amount, parsed = money.Parse(page.Amount); !parsed || sp.Amount == 0 {
 		page.Errors["amount"] = "spend.invalid.amount"
 	}
 	on, err := time.Parse(dateLayout, strings.TrimSpace(page.On))

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Aohzan/kartenn/internal/catalog"
+	"github.com/Aohzan/kartenn/internal/money"
 )
 
 // providersPage is the Data of templates/providers.html.
@@ -443,7 +444,7 @@ func (f offerFields) input() (catalog.OfferInput, map[string]string) {
 		if strings.TrimSpace(a.value) == "" {
 			continue
 		}
-		if *a.dst, ok = parseAmount(a.value); !ok {
+		if *a.dst, ok = money.Parse(a.value); !ok {
 			errs[a.field] = "offers.invalid." + a.field
 		}
 	}

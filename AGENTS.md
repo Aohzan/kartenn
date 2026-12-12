@@ -37,7 +37,9 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
 | `internal/webpush/` | Web Push with the standard library: the payload encrypted for a subscription (RFC 8291), the VAPID header (RFC 8292), `Client.Send` (`ErrGone` for 404 and 410), `PublicClient`, which refuses the addresses that are not public (its errors never hold the endpoint); `webpushtest/` fakes the browsers and their push service for the tests, decrypting the payloads |
 | `internal/notify/` | The VAPID key (created at first start, sealed) and the devices of the users, `push_subs` (`Store`: keys sealed under a purpose bound to the endpoint, bound to the session that subscribed them, at most `MaxDevices` per user, a device subscribed again by another user moves to them); `Push` sends a `Notification`, records the outcome and deletes the gone devices and those failing for `FailingFor`; the reminder settings, `notify_prefs` (`prefs.go`), and the daily expiry reminders (`reminder.go`: `Reminders.Run` in the serve process, `Send` claims each reminder in `notifications` before sending it) |
-| `internal/apikey/` | API keys of the users (`Store`: `ktn_<prefix>_<secret>`, the SHA-256 of the secret only, read-only unless `CanWrite`, revoked keys keep their row) and `api_call_log`, the log of their calls (tool, card, outcome, never the arguments), kept `LogRetention` |
+| `internal/apikey/` | API keys of the users (`Store`: `ktn_<prefix>_<secret>`, the SHA-256 of the secret only, read-only unless `CanWrite`, revoked keys keep their row), `api_call_log`, the log of their calls (tool, card, outcome, never the arguments), kept `LogRetention`, and `api_uploads`, the single-use upload URLs (`upload.go`: `ClaimUpload`, `ReleaseUpload`) |
+| `internal/mcpserver/` | The MCP server (`modelcontextprotocol/go-sdk`), mounted by `internal/web` at `/mcp`: Streamable HTTP, stateless, JSON responses, behind `auth.RequireBearerToken` with the API keys. Tools registered with `addTool` (arguments decoded and checked by Kartenn, not by the SDK, so that no error repeats a value; errors mapped by `errorText`; every call logged), read tools (`read.go`), write tools (`write.go`), the upload URLs (`upload.go`, `POST /mcp/upload/{token}`) the prompt (`prompt.go`) and the rate limits (`limit.go`: token buckets per key and per address of the failed attempts); `readOnly` hides the write tools and the prompt from a read-only key |
+| `internal/money/` | `Parse`, the amounts typed in euros, into cents |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
 | `internal/web/` | Routes, security headers, web app manifest, service worker and offline page (`pwa.go`, `sw.js`), offline copy of the cards (`snapshot.go`), settings page (`settings.go`), API keys page (`apikeys.go`, the new key carried once to the page by a short-lived cookie, as invite links), push subscriptions of the devices (`push.go`, JSON, `requireSession`), login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it but for the offline features; `pwa.js`, `snapshot.js`, `offline.js`, `push.js` and `settings.js` are ES modules) |
 | `internal/web/jstest/` | `node --test` of `static/js/snapshot.js`, `static/js/push.js`, `static/js/pwa.js` (imported again per page, with a query string) and of `sw.js` (run in a `node:vm` context), browser APIs replaced by small fakes: no npm dependency, no DOM. `TestScriptsFindTheirElements` checks that the data attributes the page scripts look for are in their pages |
@@ -199,10 +201,39 @@ cards from confirmation emails. Status: early development, nothing released.
   calendar dates (`today` in the time zone, the expiry at 00:00 UTC),
   never with durations of local times, which DST would skew. Texts in the
   user's language, else in the device's (`push_subs.lang`).
-- MCP never returns a full card number or PIN. Per-user API keys, read-only
-  unless allowed to write, hashed at rest, every call logged. Destructive
-  tools act only when called again with `confirm=true`. Files go through
-  single-use upload URLs, never through the assistant.
+- MCP (`internal/mcpserver`): a key acts as its user, through the same
+  stores and membership checks as the pages. No tool result, error nor log
+  line holds a full number, PIN or barcode value: the last 4 characters of
+  the number only. `redact` hides a card's codes found in its label, notes,
+  spending notes and file names (case, spaces, dashes, dots ignored; a
+  PIN of 4 characters or more whole, any run of `minRun` characters of the
+  number or barcode value), also in the text that `search_cards` matches.
+  No tool takes a number to search: only `create_card` tells whether a
+  number is among the user's cards, `maxNumberChecks` an hour per key,
+  each check logged as `number_check`. Texts written by users reach the
+  assistant as data: `userTextsNote` ends the description of the tools
+  that return them, and the providers' fees and limits and the offers'
+  notes are returned only when asked for. Tool errors are a `toolError`,
+  a `card.Invalid` or a known store error mapped by `errorText`; any
+  other error is logged and answered "internal error". `api_call_log`
+  keeps the tool, the card once the store returned it (an unknown card is
+  logged as none) and the outcome (`ok`, `preview`, `denied`, `error`),
+  never the arguments; calls older than `apikey.LogRetention` go, every
+  key's, at most once an hour. A read-only key neither lists nor calls
+  the write tools nor the prompt. Destructive tools (`archive_card`)
+  describe what they would do and act only when called again with
+  `confirm=true`; `create_card` creates nothing when a card of the user's
+  wallets has the same number (HMAC), unless `allow_duplicate=true`.
+  Files go through `prepare_attachment_upload`: a URL valid
+  `apikey.UploadTTL`, single use (claimed by one `UPDATE ... RETURNING`
+  before the body is read, released when the file is refused), while the
+  key can write; the file is stored by `card.Store.Attach` as the user's.
+  Rate limits (`limit.go`, in memory): a token bucket per key on `/mcp` and
+  the uploads, and one per address for the unknown keys and upload URLs,
+  which answers 429 instead of 401 or 404 and logs once a minute; a valid
+  key is never refused for the failures of its address. Amounts are euros
+  as decimal strings, dates `YYYY-MM-DD`. The README documents the tools:
+  keep it in step.
 - Offline copy (`js/snapshot.js`, `/offline/cards`, settings page): opt-in
   per device and user (localStorage, off by default), it holds the active
   cards (not archived, expired, spent nor used, with a code) with their

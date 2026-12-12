@@ -53,6 +53,8 @@ type Options struct {
 	Catalog *catalog.Store
 	// APIKeys keeps the API keys of the users and the log of their calls.
 	APIKeys *apikey.Store
+	// MCP, when set, serves /mcp and the paths under it: the MCP server.
+	MCP http.Handler
 	// OIDC logs the users in.
 	OIDC *auth.OIDC
 	// Push sends the notifications, nil when KARTENN_ENCRYPTION_KEY is not
@@ -278,6 +280,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /offers/{id}/delete", s.requireUser(s.deleteOffer))
 	mux.HandleFunc("GET /invites/{token}", s.requireUser(s.invite))
 	mux.HandleFunc("POST /invites/{token}", s.requireUser(s.joinWallet))
+	if s.opts.MCP != nil {
+		// Behind API keys, not sessions: the cross-origin protection
+		// below still refuses the requests of other sites' pages.
+		mux.Handle("/mcp", s.opts.MCP)
+		mux.Handle("/mcp/", s.opts.MCP)
+	}
 
 	// CSRF: browsers tell cross-site requests apart with Sec-Fetch-Site (or
 	// Origin), so forms need no token; the session cookie is SameSite=Lax too.

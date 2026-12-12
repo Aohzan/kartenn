@@ -13,6 +13,7 @@ import (
 	"github.com/Aohzan/kartenn/internal/barcode"
 	"github.com/Aohzan/kartenn/internal/card"
 	"github.com/Aohzan/kartenn/internal/catalog"
+	"github.com/Aohzan/kartenn/internal/money"
 	"github.com/Aohzan/kartenn/internal/wallet"
 )
 
@@ -538,12 +539,12 @@ func (f cardFields) input() (card.Input, map[string]string) {
 			}
 		}
 		if strings.TrimSpace(f.FaceValue) != "" {
-			if in.FaceValue, ok = parseAmount(f.FaceValue); !ok {
+			if in.FaceValue, ok = money.Parse(f.FaceValue); !ok {
 				errs["face_value"] = "cards.invalid.face_value"
 			}
 		}
 		if strings.TrimSpace(f.PricePaid) != "" {
-			paid, ok := parseAmount(f.PricePaid)
+			paid, ok := money.Parse(f.PricePaid)
 			if !ok {
 				errs["price_paid"] = "cards.invalid.price_paid"
 			}
@@ -558,27 +559,6 @@ func (f cardFields) input() (card.Input, map[string]string) {
 		}
 	}
 	return in, errs
-}
-
-// parseAmount parses an amount in euros, such as "25", "25,5", "25.50" or
-// "25," (as the keypad leaves it), into cents. Thousands separators are
-// refused: "1.234,50" is not an amount.
-func parseAmount(s string) (int64, bool) {
-	s = strings.NewReplacer(" ", "", " ", "", " ", "", "€", "").Replace(s)
-	whole, frac, _ := strings.Cut(strings.Replace(s, ",", ".", 1), ".")
-	if whole == "" && frac == "" || len(frac) > 2 || len(whole) > 9 {
-		return 0, false
-	}
-	for _, part := range []string{whole, frac} {
-		for _, r := range part {
-			if r < '0' || r > '9' {
-				return 0, false
-			}
-		}
-	}
-	units, _ := strconv.ParseInt("0"+whole, 10, 64)
-	cents, _ := strconv.ParseInt((frac + "00")[:2], 10, 64)
-	return units*100 + cents, true
 }
 
 // formatAmount formats cents for an input: "25" or "25.50".
