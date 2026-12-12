@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0](https://github.com/Aohzan/kartenn/compare/v0.5.0...v0.6.0) (2026-12-12)
+
+### Features
+
+* brands with their color, barcode format and logo ([aca910c](https://github.com/Aohzan/kartenn/commit/aca910cfe960bf32013535f49c800afdc946dbf5))
+* compare offers per brand and fill the price paid from them ([583d0ab](https://github.com/Aohzan/kartenn/commit/583d0ab948e9c9929c4645c0d6b56c6c3ba9d128))
+* enter providers and their offers by hand ([d10e971](https://github.com/Aohzan/kartenn/commit/d10e9719e491434207067a8f4e9c725404ea4f43))
+* show the money saved over all the cards of the wallets shown ([764769c](https://github.com/Aohzan/kartenn/commit/764769cee152f8ebfe418f89abb9062be1c19d69))
+
 ## [0.5.0](https://github.com/Aohzan/kartenn/compare/v0.4.0...v0.5.0) (2026-12-12)
 
 ### Features
