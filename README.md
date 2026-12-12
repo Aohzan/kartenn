@@ -38,6 +38,7 @@ one is invalid or a required one is missing.
 | `KARTENN_OIDC_CLIENT_ID` | required | Client registered at the provider |
 | `KARTENN_OIDC_CLIENT_SECRET` | required | Its secret, sent with HTTP Basic (`client_secret_basic`) |
 | `KARTENN_OIDC_LOGOUT_URL` | none | Logout page of the provider, used when it announces no `end_session_endpoint`, `https` (`http` only on localhost) |
+| `KARTENN_ENCRYPTION_KEY` | required once cards exist | 32 random bytes in standard base64, which encrypt the card codes: `openssl rand -base64 32` |
 
 ### Login
 
@@ -60,6 +61,15 @@ no `end_session_endpoint`):
 This ends the provider's single sign-on session, so it logs the user out of
 every application that uses it, not only Kartenn. Without it, the session at
 the provider stays open, and the logged out page says so.
+
+### Encryption key
+
+Card numbers, PINs and barcode values are encrypted in the database with
+AES-256-GCM under `KARTENN_ENCRYPTION_KEY`; only the last 4 characters of a
+number of 8 or more stay readable. Without the key, Kartenn starts but refuses to create
+cards, and once cards exist it refuses to start. Losing the key loses every
+code: keep it in a password manager, outside the data volume and its
+backups.
 
 ## Development
 

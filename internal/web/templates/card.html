@@ -1,0 +1,43 @@
+{{define "title"}}{{.L.T "cards.page_title" .Data.Card.Brand}}{{end}}
+{{define "main"}}{{$card := .Data.Card}}
+<article class="card-page">
+<header class="card-hero brand-{{$card.Color}}">
+<div class="hero-bar">
+<a class="hero-button" href="/{{if $card.Archived}}?archived=1{{end}}" aria-label="{{.L.T "cards.back"}}" title="{{.L.T "cards.back"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+<h1 class="hero-title">{{$card.Brand}}{{with $card.Last4}} <span class="code">· •••• {{.}}</span>{{end}}</h1>
+<a class="hero-button" href="/cards/{{$card.ID}}/edit" aria-label="{{.L.T "cards.edit"}}" title="{{.L.T "cards.edit"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></a>
+</div>
+{{if eq $card.Kind "gift"}}
+<p class="hero-amount amount">{{.L.Money $card.Balance}}</p>
+<p class="hero-sub">{{.L.T "cards.left_of" (.L.Money $card.FaceValue)}} · {{.L.T "cards.kind.gift"}}</p>
+<progress class="hero-progress" max="{{$card.FaceValue}}" value="{{$card.Balance}}" aria-label="{{.L.T "cards.progress" (.L.Money $card.Balance) (.L.Money $card.FaceValue)}}">{{.L.Money $card.Balance}}</progress>
+{{else if eq $card.Kind "voucher"}}
+<p class="hero-amount amount">{{if $card.FaceValue}}{{.L.Money $card.FaceValue}}{{else}}{{.L.T "cards.kind.voucher.short"}}{{end}}</p>
+<p class="hero-sub">{{with $card.Label}}{{.}} · {{end}}{{.L.T "cards.kind.voucher"}}</p>
+{{else}}
+<p class="hero-amount amount">{{.L.T "cards.kind.loyalty.short"}}</p>
+<p class="hero-sub">{{with $card.Label}}{{.}} · {{end}}{{.L.T "cards.kind.loyalty"}}</p>
+{{end}}
+</header>
+<div class="card-body">
+{{if $card.Archived}}<p class="notice">{{.L.T "cards.archived_on" (.L.Date (local $card.ArchivedAt))}}</p>{{end}}
+{{with .Data.Duplicates}}<div class="alert" role="alert">
+<p>{{$.L.N "cards.duplicates" (len .)}}</p>
+<ul class="duplicates">{{range .}}<li><a href="/cards/{{.ID}}">{{.Brand}} · •••• {{.Last4}} · {{if .WalletPersonal}}{{$.L.T "wallets.personal"}}{{else}}{{.WalletName}}{{end}}{{if .Archived}} · {{$.L.T "cards.archived"}}{{end}}</a></li>{{end}}</ul>
+</div>{{end}}
+<div class="bento">
+{{if $card.HasPrice}}<div class="tile"><span class="tile-label">{{.L.T "cards.paid"}}</span><span class="tile-value amount">{{.L.Money $card.Paid}}</span></div>
+<div class="tile tile-lime"><span class="tile-label">{{.L.T "cards.discount"}}</span><span class="tile-value amount">{{.L.Percent $card.Discount}}</span></div>{{end}}
+{{if $card.HasExpiry}}<div class="tile tile-ink"><span class="tile-label">{{if $card.Expired}}{{.L.T "cards.expired_on" (.L.Date $card.ExpiresOn)}}{{else}}{{.L.T "cards.expires_on" (.L.Date $card.ExpiresOn)}}{{end}}</span><span class="tile-value amount">{{if $card.Expired}}{{.L.T "cards.expired"}}{{else if eq $card.Days 0}}{{.L.T "cards.today"}}{{else}}{{.L.N "cards.in_days" $card.Days}}{{end}}</span></div>{{end}}
+<a class="tile" href="/wallets/{{$card.WalletID}}"><span class="tile-label">{{.L.N "cards.wallet" .Data.Members}}</span><span class="tile-value amount">{{if $card.WalletPersonal}}{{.L.T "wallets.personal"}}{{else}}{{$card.WalletName}}{{end}}</span></a>
+</div>
+{{with $card.Notes}}<p class="card-notes">{{.}}</p>{{end}}
+<p class="card-meta">{{if $card.CreatedByName}}{{.L.T "cards.created_by" $card.CreatedByName (.L.Date (local $card.CreatedAt))}}{{else}}{{.L.T "cards.created" (.L.Date (local $card.CreatedAt))}}{{end}}</p>
+<div class="card-links">
+{{if $card.Archived}}<form method="post" action="/cards/{{$card.ID}}/unarchive"><button class="button-ghost" type="submit">{{.L.T "cards.unarchive"}}</button></form>
+{{else}}<form method="post" action="/cards/{{$card.ID}}/archive"><button class="button-ghost" type="submit">{{.L.T "cards.archive"}}</button></form>{{end}}
+{{if $card.CanDelete}}<a class="button-ghost" href="/cards/{{$card.ID}}/delete">{{.L.T "cards.delete"}}</a>{{end}}
+</div>
+</div>
+</article>
+{{end}}

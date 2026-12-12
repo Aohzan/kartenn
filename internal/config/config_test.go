@@ -198,3 +198,42 @@ func TestLoadReportsEveryError(t *testing.T) {
 		t.Error("the error must not print credentials")
 	}
 }
+
+func TestLoadEncryptionKeys(t *testing.T) {
+	const (
+		key1 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" //nolint:gosec // G101: test key
+		key2 = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=" //nolint:gosec // G101: test key
+	)
+	cfg, err := Load(env(nil))
+	if err != nil || cfg.EncryptionKey != nil || cfg.OldEncryptionKeys != nil {
+		t.Fatalf("without a key: %v, %x, %x", err, cfg.EncryptionKey, cfg.OldEncryptionKeys)
+	}
+	cfg, err = Load(env(map[string]string{"KARTENN_ENCRYPTION_KEY": key1, "KARTENN_ENCRYPTION_OLD_KEYS": " " + key2 + " "}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.EncryptionKey) != 32 || cfg.EncryptionKey[31] != 31 || len(cfg.OldEncryptionKeys) != 1 || cfg.OldEncryptionKeys[0][0] != 32 {
+		t.Errorf("keys = %x, %x", cfg.EncryptionKey, cfg.OldEncryptionKeys)
+	}
+
+	for name, vars := range map[string]map[string]string{
+		"short key":         {"KARTENN_ENCRYPTION_KEY": "AAECAwQFBgcICQoLDA0ODw=="},
+		"url base64":        {"KARTENN_ENCRYPTION_KEY": "-_-_" + key1[4:]},
+		"old without key":   {"KARTENN_ENCRYPTION_OLD_KEYS": key2},
+		"old is the key":    {"KARTENN_ENCRYPTION_KEY": key1, "KARTENN_ENCRYPTION_OLD_KEYS": key1},
+		"old twice":         {"KARTENN_ENCRYPTION_KEY": key1, "KARTENN_ENCRYPTION_OLD_KEYS": key2 + "," + key2},
+		"invalid old key":   {"KARTENN_ENCRYPTION_KEY": key1, "KARTENN_ENCRYPTION_OLD_KEYS": key2 + ",x"},
+		"empty old in list": {"KARTENN_ENCRYPTION_KEY": key1, "KARTENN_ENCRYPTION_OLD_KEYS": key2 + ","},
+	} {
+		_, err := Load(env(vars))
+		if err == nil || !strings.Contains(err.Error(), "KARTENN_ENCRYPTION_") {
+			t.Errorf("%s: %v, want an error", name, err)
+			continue
+		}
+		for _, v := range vars {
+			if strings.Contains(err.Error(), v) {
+				t.Errorf("%s: the error repeats a key: %v", name, err)
+			}
+		}
+	}
+}

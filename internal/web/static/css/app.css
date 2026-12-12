@@ -924,6 +924,527 @@ a.wallet-row:hover {
   background: var(--ink-soft);
 }
 
+/* Cards: each in its brand's color, until the brands have their own. */
+
+.brand-0 { --brand: #3643ba; --on-brand: #fff; }
+.brand-1 { --brand: #f5b400; --on-brand: #151515; }
+.brand-2 { --brand: #0058a3; --on-brand: #ffdb00; }
+.brand-3 { --brand: #e6007e; --on-brand: #fff; }
+.brand-4 { --brand: #004e9f; --on-brand: #fff; }
+.brand-5 { --brand: #1f6f4a; --on-brand: #fff; }
+.brand-6 { --brand: #c8102e; --on-brand: #fff; }
+.brand-7 { --brand: #6b3fa0; --on-brand: #fff; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.highlight {
+  padding: 1px 6px;
+  border-radius: var(--radius-chip);
+  background: var(--lime);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Home: the total, then the cards stacked like in a wallet. */
+
+.home .greeting {
+  color: var(--muted);
+  font-family: var(--font-text);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.home-total {
+  font-size: clamp(44px, 14vw, 64px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.home-caption {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.home-links {
+  font-size: 14px;
+}
+
+.home-links a {
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  list-style: none;
+}
+
+.stack li + li {
+  margin-top: -138px;
+}
+
+.stack-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 210px;
+  padding: 18px 20px;
+  border-radius: var(--radius-card);
+  background: var(--brand);
+  color: var(--on-brand);
+  box-shadow: 0 -8px 24px -12px rgb(21 21 21 / 35%);
+  transition: transform 0.15s ease;
+}
+
+.stack-card:hover,
+.stack-card:focus-visible {
+  color: var(--on-brand);
+  transform: translateY(-6px);
+}
+
+.stack-card-off {
+  filter: grayscale(0.7);
+}
+
+.stack-top,
+.stack-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stack-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stack-brand {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-sub,
+.stack-foot {
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+.stack-amount {
+  flex: none;
+  font-size: 22px;
+}
+
+/* Card page: a header in the brand's color, then a bento of figures. */
+
+.card-page {
+  display: flex;
+  flex-direction: column;
+  max-width: 40rem;
+  border-radius: 32px;
+  overflow: hidden;
+}
+
+.card-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 20px 56px;
+  border-radius: 32px 32px 0 0;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.hero-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hero-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 18%);
+  color: inherit;
+}
+
+.hero-button:hover {
+  color: inherit;
+  background: rgb(255 255 255 / 28%);
+}
+
+.hero-title {
+  overflow: hidden;
+  font-family: var(--font-text);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-title .code {
+  letter-spacing: 0.04em;
+}
+
+.hero-amount {
+  margin-top: 12px;
+  font-size: clamp(52px, 18vw, 76px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.hero-sub {
+  font-size: 15px;
+  opacity: 0.9;
+}
+
+.hero-progress {
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 25%);
+  appearance: none;
+}
+
+.hero-progress::-webkit-progress-bar {
+  border-radius: 4px;
+  background: rgb(255 255 255 / 25%);
+}
+
+.hero-progress::-webkit-progress-value {
+  border-radius: 4px;
+  background: var(--lime);
+}
+
+.hero-progress::-moz-progress-bar {
+  border-radius: 4px;
+  background: var(--lime);
+}
+
+.card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: -32px;
+  padding: 22px 0 0;
+  border-radius: 32px 32px 0 0;
+  background: var(--paper);
+}
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.action-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--lime);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action-main:hover {
+  background: var(--ink-soft);
+  color: var(--lime);
+}
+
+.action-round {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action-round:hover {
+  background: var(--paper-sunken);
+}
+
+.bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 16px;
+  border-radius: 22px;
+  background: var(--white);
+}
+
+.tile-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tile-value {
+  overflow: hidden;
+  font-size: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-lime {
+  background: var(--lime);
+}
+
+.tile-lime .tile-label {
+  color: var(--ink-soft);
+}
+
+.tile-ink {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.tile-ink .tile-label {
+  color: var(--muted-on-ink);
+}
+
+a.tile:hover {
+  background: var(--paper-raised);
+}
+
+.card-notes {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.card-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.card-links .button-ghost {
+  display: inline-flex;
+  align-items: center;
+}
+
+.duplicates {
+  margin-top: 6px;
+  padding-left: 18px;
+  font-weight: 400;
+}
+
+.duplicates a {
+  color: var(--danger);
+  text-decoration: underline;
+}
+
+/* Card form */
+
+.form-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.card-form-page .page-head {
+  justify-content: flex-start;
+}
+
+.form-kind {
+  align-self: flex-start;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 4px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--line-soft);
+}
+
+.segmented label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+
+.segmented input:checked + label {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.segmented input:focus-visible + label,
+.choices input:focus-visible + .choice {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* A loyalty card has no value, price, expiry nor PIN. */
+.card-form:has(#kind-loyalty:checked) .value-fields {
+  display: none;
+}
+
+.value-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.field-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field-cell .field {
+  width: 100%;
+}
+
+.field.code {
+  font-size: 15px;
+}
+
+select.field {
+  appearance: none;
+  padding-right: 12px;
+}
+
+.field-area {
+  min-height: 96px;
+  padding: 14px 18px;
+  resize: vertical;
+}
+
+.field-hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.field-error {
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: 8px;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.choices input:checked + .choice {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* The add button of the navigation. */
+.tab-add {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  margin-left: auto;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--lime);
+}
+
+.tab-add:hover {
+  color: var(--lime);
+  background: var(--ink-soft);
+}
+
 @media (min-width: 720px) {
   .tabbar {
     position: static;
@@ -948,6 +1469,22 @@ a.wallet-row:hover {
 
   .member-actions {
     width: auto;
+  }
+
+  .tab-add {
+    width: var(--tap);
+    height: var(--tap);
+    margin-left: 8px;
+  }
+
+  .stack {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 16px;
+  }
+
+  .stack li + li {
+    margin-top: 0;
   }
 }
 

@@ -90,13 +90,6 @@ type walletsPage struct {
 	InviteDays int
 }
 
-// homePage is the Data of templates/home.html.
-type homePage struct {
-	Wallets []wallet.Wallet
-	// Selected is the id of the wallet the cards are filtered on, 0 for all.
-	Selected int64
-}
-
 // newWalletPage is the Data of templates/wallet_new.html.
 type newWalletPage struct {
 	Name      string
@@ -130,31 +123,6 @@ type invitePage struct {
 	InvitedBy string
 	// Valid is false for an unknown, used, expired or revoked link.
 	Valid bool
-}
-
-// home serves GET /: the cards of every wallet, or of ?wallet=<id>.
-func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	user := userFrom(r.Context())
-	page := homePage{}
-	if raw := r.URL.Query().Get("wallet"); raw != "" {
-		id, ok := parseID(raw)
-		if !ok {
-			s.renderError(w, r, http.StatusNotFound)
-			return
-		}
-		page.Selected = id
-	}
-	wallets, err := s.opts.Wallets.List(r.Context(), user.ID)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	page.Wallets = wallets
-	if page.Selected != 0 && !containsWallet(wallets, page.Selected) {
-		s.renderError(w, r, http.StatusNotFound)
-		return
-	}
-	s.render(w, r, http.StatusOK, "home", page)
 }
 
 // wallets serves GET /wallets: the user's wallets, folded.

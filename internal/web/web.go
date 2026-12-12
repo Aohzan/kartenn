@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Aohzan/kartenn/internal/auth"
+	"github.com/Aohzan/kartenn/internal/card"
 	"github.com/Aohzan/kartenn/internal/i18n"
 	"github.com/Aohzan/kartenn/internal/wallet"
 )
@@ -31,7 +32,8 @@ type Pinger interface {
 	PingContext(ctx context.Context) error
 }
 
-// Options configure the Server. I18n, Users, Wallets and OIDC are required.
+// Options configure the Server. I18n, Users, Wallets, Cards and OIDC are
+// required.
 type Options struct {
 	Version string
 	BaseURL *url.URL
@@ -42,10 +44,14 @@ type Options struct {
 	Users *auth.Store
 	// Wallets keeps the wallets and their members.
 	Wallets *wallet.Store
+	// Cards keeps the cards.
+	Cards *card.Store
 	// OIDC logs the users in.
 	OIDC *auth.OIDC
 	// TimeZone is the time zone of the dates shown, UTC when nil.
 	TimeZone *time.Location
+	// Now is the clock, time.Now when nil.
+	Now func() time.Time
 }
 
 // Server holds the parsed templates and the static files.
@@ -84,8 +90,8 @@ var errorPages = map[int]errorPage{
 
 // New parses the embedded templates and indexes the static files.
 func New(opts Options) (*Server, error) {
-	if opts.I18n == nil || opts.Users == nil || opts.Wallets == nil || opts.OIDC == nil {
-		return nil, errors.New("web: the i18n bundle, the user and wallet stores and the OIDC client are required")
+	if opts.I18n == nil || opts.Users == nil || opts.Wallets == nil || opts.Cards == nil || opts.OIDC == nil {
+		return nil, errors.New("web: the i18n bundle, the user, wallet and card stores and the OIDC client are required")
 	}
 	static, err := fs.Sub(embedded, "static")
 	if err != nil {
@@ -93,6 +99,9 @@ func New(opts Options) (*Server, error) {
 	}
 	if opts.TimeZone == nil {
 		opts.TimeZone = time.UTC
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
 	}
 	s := &Server{opts: opts}
 	if s.assets, err = newAssets(static); err != nil {
@@ -102,6 +111,8 @@ func New(opts Options) (*Server, error) {
 		"asset": s.assets.url,
 		// local moves a time to the instance's time zone: {{.L.Date (local .T)}}.
 		"local": func(t time.Time) time.Time { return t.In(s.opts.TimeZone) },
+		// group splits a card number in groups of 4 characters.
+		"group": groupCode,
 	}
 	if s.pages, err = parsePages(embedded, funcs); err != nil {
 		return nil, err
@@ -161,6 +172,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /wallets/{id}/members/{member}/promote", s.requireUser(s.promoteMember))
 	mux.HandleFunc("POST /wallets/{id}/members/{member}/demote", s.requireUser(s.demoteMember))
 	mux.HandleFunc("POST /wallets/{id}/members/{member}/remove", s.requireUser(s.removeMember))
+	mux.HandleFunc("GET /cards/new", s.requireUser(s.newCard))
+	mux.HandleFunc("POST /cards", s.requireUser(s.createCard))
+	mux.HandleFunc("GET /cards/{id}", s.requireUser(s.card))
+	mux.HandleFunc("POST /cards/{id}", s.requireUser(s.updateCard))
+	mux.HandleFunc("GET /cards/{id}/edit", s.requireUser(s.editCard))
+	mux.HandleFunc("POST /cards/{id}/archive", s.requireUser(s.archiveCard))
+	mux.HandleFunc("POST /cards/{id}/unarchive", s.requireUser(s.unarchiveCard))
+	mux.HandleFunc("GET /cards/{id}/delete", s.requireUser(s.confirmDeleteCard))
+	mux.HandleFunc("POST /cards/{id}/delete", s.requireUser(s.deleteCard))
 	mux.HandleFunc("GET /invites/{token}", s.requireUser(s.invite))
 	mux.HandleFunc("POST /invites/{token}", s.requireUser(s.joinWallet))
 
@@ -172,6 +192,9 @@ func (s *Server) Handler() http.Handler {
 	}))
 	return securityHeaders(s.https(), csrf.Handler(s.withErrorPages(mux)))
 }
+
+// now is the time of the clock.
+func (s *Server) now() time.Time { return s.opts.Now() }
 
 // https tells whether the instance is served over https.
 func (s *Server) https() bool {

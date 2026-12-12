@@ -31,7 +31,8 @@ func TestCatalogsHaveTheSameKeys(t *testing.T) {
 		}
 		for _, key := range l.Keys() {
 			msg := l.T(key)
-			if strings.TrimSpace(msg) == "" {
+			// The thousands separator of French is a narrow no-break space.
+			if strings.TrimSpace(msg) == "" && key != "format.thousands" {
 				t.Errorf("%s: %s is empty", lang, key)
 			}
 			// The same verbs in the same order, so that the callers pass the
@@ -159,5 +160,43 @@ func TestLoadErrors(t *testing.T) {
 				t.Fatal("want an error")
 			}
 		})
+	}
+}
+
+func TestMoney(t *testing.T) {
+	b := bundle(t)
+	fr, en := b.Locale("fr"), b.Locale("en")
+	for cents, want := range map[int64][2]string{
+		0:         {"0,00\u00a0€", "€0.00"},
+		5:         {"0,05\u00a0€", "€0.05"},
+		3240:      {"32,40\u00a0€", "€32.40"},
+		100000:    {"1\u202f000,00\u00a0€", "€1,000.00"},
+		123456789: {"1\u202f234\u202f567,89\u00a0€", "€1,234,567.89"},
+		-1760:     {"−17,60\u00a0€", "−€17.60"},
+	} {
+		if got := fr.Money(cents); got != want[0] {
+			t.Errorf("fr Money(%d) = %q, want %q", cents, got, want[0])
+		}
+		if got := en.Money(cents); got != want[1] {
+			t.Errorf("en Money(%d) = %q, want %q", cents, got, want[1])
+		}
+	}
+}
+
+func TestPercent(t *testing.T) {
+	b := bundle(t)
+	fr, en := b.Locale("fr"), b.Locale("en")
+	for milli, want := range map[int64][2]string{
+		0:   {"0\u00a0%", "0%"},
+		50:  {"5\u00a0%", "5%"},
+		85:  {"8,5\u00a0%", "8.5%"},
+		-20: {"−2\u00a0%", "−2%"},
+	} {
+		if got := fr.Percent(milli); got != want[0] {
+			t.Errorf("fr Percent(%d) = %q, want %q", milli, got, want[0])
+		}
+		if got := en.Percent(milli); got != want[1] {
+			t.Errorf("en Percent(%d) = %q, want %q", milli, got, want[1])
+		}
 	}
 }
