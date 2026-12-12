@@ -485,3 +485,9 @@ func (f brandFields) input() catalog.BrandInput {
 func brandPath(id int64) string {
 	return fmt.Sprintf("/brands/%d", id)
 }
+
+// logoURL is the URL of the logo of a brand at a version, kept in the
+// cache until the brand changes.
+func logoURL(id int64, version int) string {
+	return fmt.Sprintf("/brands/%d/logo?v=%d", id, version)
+}

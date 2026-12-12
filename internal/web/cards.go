@@ -37,6 +37,14 @@ type cardView struct {
 	Soon bool
 }
 
+// LogoURL is the URL of the logo of the card's brand, empty without one.
+func (v cardView) LogoURL() string {
+	if v.BrandLogo == 0 {
+		return ""
+	}
+	return logoURL(v.BrandID, v.BrandLogo)
+}
+
 // homePage is the Data of templates/home.html.
 type homePage struct {
 	Wallets []wallet.Wallet
