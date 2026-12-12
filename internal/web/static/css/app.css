@@ -57,6 +57,11 @@
   --tap: 44px;
   --gutter: clamp(20px, 5vw, 40px);
   --content: 1120px;
+  /* The floating navigation, and the room the pages keep under their
+     content for it, so that their end (the footer) is never behind it. */
+  --tabbar-height: 68px;
+  --tabbar-bottom: max(24px, env(safe-area-inset-bottom));
+  --tabbar-room: calc(var(--tabbar-bottom) + var(--tabbar-height) + 12px);
 }
 
 *,
@@ -464,12 +469,12 @@ ul {
   position: fixed;
   left: max(22px, env(safe-area-inset-left));
   right: max(22px, env(safe-area-inset-right));
-  bottom: max(24px, env(safe-area-inset-bottom));
+  bottom: var(--tabbar-bottom);
   z-index: 5;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 68px;
+  height: var(--tabbar-height);
   padding: 0 12px;
   border: 1px solid rgb(255 255 255 / 70%);
   border-radius: 34px;
@@ -480,7 +485,7 @@ ul {
 }
 
 body:has(.tabbar) {
-  padding-bottom: 104px;
+  padding-bottom: var(--tabbar-room);
 }
 
 .tab {
