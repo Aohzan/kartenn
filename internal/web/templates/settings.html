@@ -1,0 +1,30 @@
+{{define "title"}}{{.L.T "settings.page_title"}}{{end}}
+{{define "main"}}
+<section class="settings">
+<h1 class="page-title">{{.L.T "settings.title"}}</h1>
+<div class="settings-user">
+<span class="avatar avatar-lg {{.Data.Avatar.Class}}" aria-hidden="true">{{.Data.Avatar.Initials}}</span>
+<div>
+<p class="settings-name">{{.Data.Name}}</p>
+<p class="settings-meta">{{with .User.Email}}{{.}} · {{end}}{{.L.T "settings.provider" .Data.Provider}}</p>
+</div>
+</div>
+<h2 class="settings-title">{{.L.T "settings.device"}}</h2>
+{{/* A setting of the device, kept by the browser: js/settings.js shows
+     the switch and the state of the offline copy. */}}
+<div class="settings-panel" data-offline-setting data-off="{{.L.T "settings.offline.off"}}" data-pending="{{.L.T "settings.offline.pending"}}" data-error="{{.L.T "settings.offline.error"}}" data-unsupported="{{.L.T "settings.offline.unsupported"}}">
+<div class="settings-row">
+<div>
+<p class="settings-label" id="offline-label">{{.L.T "settings.offline.label"}}</p>
+<p class="settings-status" data-offline-status aria-live="polite">{{.L.T "settings.offline.nojs"}}</p>
+</div>
+<button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="offline-label" data-offline-switch hidden><span class="switch-thumb"></span></button>
+</div>
+<p class="settings-help">{{.L.T "settings.offline.help"}}</p>
+</div>
+<form method="post" action="/auth/logout">
+<button class="settings-logout" type="submit">{{.L.T "settings.logout"}}</button>
+</form>
+</section>
+<script type="module" src="{{asset "js/settings.js"}}"></script>
+{{end}}

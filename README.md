@@ -99,6 +99,33 @@ Screen", "Install"): browsers allow it over https only, or on `localhost`.
 Its service worker keeps the static files and a page telling that the
 network is missing.
 
+### Offline cards
+
+"Offline cards", in the settings, keeps a copy of the user's active cards
+on the device: those not archived, expired, spent nor used, that have a
+code. The copy holds what the checkout needs: brand, kind, balance, expiry,
+number, PIN and barcode (value and image), never the attachments. Without
+network, the home page lists these cards and their checkout screen shows
+the codes, marked offline and read only: spending, editing and every other
+page need the network.
+
+The setting is off by default, and belongs to the device and the user who
+turned it on. The copy is refreshed while the user browses online (at most
+every 5 minutes, and after each change). Logging out, the end of the
+session (the next visit online lands on the login page) and turning the
+setting off erase the copy and the setting: after logging in again, turn
+it on again. With a copy on the device, the home page and the checkout
+screens show it when the network does not answer within 4 seconds.
+
+**Security trade-off**: the server keeps the codes encrypted, but this copy
+is stored unencrypted in the browser (IndexedDB and Cache Storage). Whoever
+uses the unlocked device, reads its backups, or controls a browser extension
+can read it. A session that ends while the device is offline (expiry,
+logout elsewhere, account removed at the provider) leaves the copy on it
+until its next visit online. Turn it on only on a personal device locked
+with a screen lock. Each refresh is logged as `offline copy sent`, with the
+user and the ids of the cards sent.
+
 ## Development
 
 Tools are managed by [mise](https://mise.jdx.dev):

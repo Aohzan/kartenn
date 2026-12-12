@@ -5,11 +5,18 @@
 //   served from it: their URLs change with their content.
 // - Pages always come from the network; without network, or behind a proxy
 //   that cannot reach Kartenn, the offline page is shown instead. It is
-//   cached again in the language of the pages (message offlineLang).
+//   cached again in the language of the pages (message offlineLang). With
+//   an offline copy of the cards, the home page and the checkout screens
+//   do not wait for a slow network more than NETWORK_TIMEOUT.
+// - The barcode images of the offline copy of the cards (js/snapshot.js),
+//   cached by the pages, are served from their cache without network.
 // - Nothing else is cached: the pages of a logged in user are no-store.
 "use strict";
 
 const STATIC_CACHE = `kartenn-static-${VERSION}`;
+// SNAPSHOT_CACHE is the CACHE of js/snapshot.js, which fills and clears it.
+const SNAPSHOT_CACHE = "kartenn-snapshot";
+const BARCODE = /^\/cards\/\d+\/barcode$/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -75,8 +82,29 @@ const fromNetwork = (request) =>
     () => offlinePage(),
   );
 
+// QUICK are the pages the offline copy stands in for: with a copy on the
+// device, a network still silent after NETWORK_TIMEOUT shows the copy, so
+// that a card comes up at the checkout of a shop without signal.
+const QUICK = /^\/$|^\/cards\/\d+\/checkout$/;
+const NETWORK_TIMEOUT = 4000;
+
 // page answers a navigation.
-const page = (request) => fromNetwork(request);
+const page = (request, url) => {
+  const network = fromNetwork(request);
+  if (!QUICK.test(url.pathname)) {
+    return network;
+  }
+  return caches.has(SNAPSHOT_CACHE).then((copy) => {
+    if (!copy) {
+      return network;
+    }
+    let timer;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(offlinePage()), NETWORK_TIMEOUT);
+    });
+    return Promise.race([network.finally(() => clearTimeout(timer)), late]);
+  });
+};
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
@@ -91,6 +119,14 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/static/")) {
     event.respondWith(
       caches.match(request, { cacheName: STATIC_CACHE }).then((cached) => cached || fetch(request)),
+    );
+    return;
+  }
+  if (BARCODE.test(url.pathname)) {
+    event.respondWith(
+      fetch(request).catch(() =>
+        caches.match(request, { cacheName: SNAPSHOT_CACHE }).then((cached) => cached || Response.error()),
+      ),
     );
   }
 });
