@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/Aohzan/kartenn/compare/v0.8.0...v0.9.0) (2026-12-12)
+
+### Features
+
+* manage per-user API keys in the settings ([3bd3ffa](https://github.com/Aohzan/kartenn/commit/3bd3ffac07b3399ff006fb37b0c3b65670cc9ce5))
+* serve an MCP server for AI assistants ([ca626e3](https://github.com/Aohzan/kartenn/commit/ca626e35c927b2683763a9cce0ff6085566e7f32))
+
 ## [0.8.0](https://github.com/Aohzan/kartenn/compare/v0.7.0...v0.8.0) (2026-12-12)
 
 ### Features
