@@ -1,7 +1,8 @@
 // Command kartenn serves the Kartenn web application.
 //
 // Subcommands: serve (default), healthcheck (used by the container
-// HEALTHCHECK, as the image has no shell nor curl) and version.
+// HEALTHCHECK, as the image has no shell nor curl), rotate-key (seals the
+// card codes again with KARTENN_ENCRYPTION_KEY) and version.
 package main
 
 import (
@@ -47,16 +48,19 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 		_, err := fmt.Fprintln(stdout, version)
 		return err
 	}
-	if cmd != "serve" && cmd != "healthcheck" {
-		return fmt.Errorf("unknown command %q (serve, healthcheck, version)", cmd)
+	if cmd != "serve" && cmd != "healthcheck" && cmd != "rotate-key" {
+		return fmt.Errorf("unknown command %q (serve, healthcheck, rotate-key, version)", cmd)
 	}
 
 	cfg, err := config.Load(getenv)
 	if err != nil {
 		return err
 	}
-	if cmd == "healthcheck" {
+	switch cmd {
+	case "healthcheck":
 		return healthcheck(context.Background(), cfg.Addr)
+	case "rotate-key":
+		return rotateKey(context.Background(), cfg, stdout)
 	}
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.LogLevel})))
@@ -159,6 +163,38 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 		return err
 	}
 	return nil
+}
+
+// rotateKey seals again with KARTENN_ENCRYPTION_KEY the codes that the keys
+// of KARTENN_ENCRYPTION_OLD_KEYS sealed. It runs next to the server, which
+// reads both until the old keys are removed.
+func rotateKey(ctx context.Context, cfg config.Config, stdout io.Writer) (err error) {
+	if cfg.EncryptionKey == nil {
+		return errors.New("rotate-key: set KARTENN_ENCRYPTION_KEY to the new key, and KARTENN_ENCRYPTION_OLD_KEYS to the old ones")
+	}
+	path := filepath.Join(cfg.DataDir, "kartenn.db")
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("rotate-key: no database: %w", err)
+	}
+	database, err := db.Open(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, database.Close()) }()
+	if err := db.Migrate(ctx, database); err != nil {
+		return err
+	}
+	keys, err := keyring(cfg)
+	if err != nil {
+		return err
+	}
+	r, err := card.NewStore(database, keys, nil).RotateKey(ctx)
+	if err != nil {
+		return fmt.Errorf("rotate-key: %w", err)
+	}
+	_, err = fmt.Fprintf(stdout, "Key %s: codes sealed again: %d, number HMACs computed again: %d.\n"+
+		"KARTENN_ENCRYPTION_OLD_KEYS may now be removed.\n", keys.Current(), r.Codes, r.Numbers)
+	return err
 }
 
 // keyring returns the keys of the card codes, nil without

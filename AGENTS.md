@@ -24,7 +24,7 @@ cards from confirmation emails. Status: early development, nothing released.
 
 | Path | Content |
 | --- | --- |
-| `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `version` |
+| `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `rotate-key` (seals the codes again with `KARTENN_ENCRYPTION_KEY`, opening them with `KARTENN_ENCRYPTION_OLD_KEYS`), `version` |
 | `internal/config/` | `KARTENN_*` environment variables, validated at startup |
 | `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql` |
 | `internal/auth/` | OIDC login (`oidc.go`: discovery on first use, PKCE, state, nonce) and the users and sessions in the database (`store.go`); `authtest/` serves a fake provider for the tests |
