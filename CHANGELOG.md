@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/Aohzan/kartenn/compare/v0.7.0...v0.8.0) (2026-12-12)
+
+### Features
+
+* remind of expiring cards by Web Push ([b753253](https://github.com/Aohzan/kartenn/commit/b7532532821e1ae8e103cf8b0b676181441e6591))
+* subscribe devices to Web Push notifications ([195ec6a](https://github.com/Aohzan/kartenn/commit/195ec6acd9fc8f656f8c1c35b9c7e52a8cd4cf11))
+
 ## [0.7.0](https://github.com/Aohzan/kartenn/compare/v0.6.0...v0.7.0) (2026-12-12)
 
 ### Features
