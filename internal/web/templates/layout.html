@@ -14,7 +14,7 @@
 <link rel="icon" href="{{asset "icons/favicon.svg"}}" type="image/svg+xml">
 {{if .User}}<script src="{{asset "js/copy.js"}}" defer></script>{{end}}
 </head>
-<body>
+<body{{if eq .Page "card_checkout"}} class="checkout-body"{{end}}>
 <a class="skip-link" href="#main">{{.L.T "layout.skip"}}</a>
 <header class="site-header">
 <a class="brand" href="/" aria-label="{{.L.T "layout.home"}}">

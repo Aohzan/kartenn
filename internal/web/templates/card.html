@@ -21,9 +21,10 @@
 </header>
 <div class="card-body">
 {{if not $card.Archived}}<div class="card-actions">
+{{if $card.HasCodes}}<a class="action-main" href="/cards/{{$card.ID}}/checkout">{{.L.T "checkout.link"}}</a>{{end}}
 {{if eq $card.Kind "gift"}}{{if gt $card.Balance 0}}<a class="action-round" href="/cards/{{$card.ID}}/spend" aria-label="{{.L.T "spend.link"}}" title="{{.L.T "spend.link"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></a>{{end}}
-{{else if eq $card.Kind "voucher"}}{{if $card.Used}}<form method="post" action="/cards/{{$card.ID}}/unuse"><button class="button-ghost" type="submit">{{.L.T "cards.unuse"}}</button></form>
-{{else}}<form class="action-form" method="post" action="/cards/{{$card.ID}}/use"><button class="action-main" type="submit">{{.L.T "cards.use"}}</button></form>{{end}}
+{{else if eq $card.Kind "voucher"}}{{if $card.Used}}<form method="post" action="/cards/{{$card.ID}}/unuse"><button class="action-secondary" type="submit">{{.L.T "cards.unuse"}}</button></form>
+{{else}}<form{{if not $card.HasCodes}} class="action-form"{{end}} method="post" action="/cards/{{$card.ID}}/use"><button class="{{if $card.HasCodes}}action-secondary{{else}}action-main{{end}}" type="submit">{{.L.T "cards.use"}}</button></form>{{end}}
 {{end}}</div>{{end}}
 {{if $card.Archived}}<p class="notice">{{.L.T "cards.archived_on" (.L.Date (local $card.ArchivedAt))}}</p>{{end}}
 {{with .Data.Duplicates}}<div class="alert" role="alert">

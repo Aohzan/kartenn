@@ -1515,6 +1515,253 @@ a.tile:hover {
   margin-top: 8px;
 }
 
+/* Checkout: the codes of a card, full screen in its brand color, for the
+   cashier. The barcode stays black on white. */
+
+.checkout-body .site-header,
+.checkout-body .site-footer,
+.checkout-body .skip-link {
+  display: none;
+}
+
+.checkout-body .site-main {
+  max-width: none;
+  padding: 0;
+}
+
+.checkout {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100dvh;
+  padding: max(22px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.checkout > * {
+  width: 100%;
+  max-width: 28rem;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.checkout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.checkout-round {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 18%);
+  color: inherit;
+}
+
+.checkout-pill {
+  padding: 6px 12px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 18%);
+  font-size: 13px;
+}
+
+.checkout-brand {
+  margin-top: 4px;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.checkout-sub {
+  margin-top: -10px;
+  font-size: 15px;
+  opacity: 0.9;
+}
+
+.checkout-warning {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--lime);
+  font-weight: 600;
+}
+
+.checkout-frame {
+  padding: 10px;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 30px;
+  background: rgb(255 255 255 / 16%);
+}
+
+/* Black on white whatever the theme, with the quiet zone of the PNG. */
+.checkout-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 12px;
+  border-radius: 22px;
+  background: #fff;
+  color: #000;
+}
+
+.checkout-barcode {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 180px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.checkout-barcode-square {
+  width: min(100%, 260px);
+  max-height: none;
+}
+
+.checkout-number {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.checkout-tools {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.checkout-tools:empty {
+  display: none;
+}
+
+.checkout-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.checkout-button-light {
+  border: 0;
+  background: #fff;
+  color: var(--ink);
+}
+
+.checkout-pin summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.checkout-pin summary::-webkit-details-marker {
+  display: none;
+}
+
+.checkout-pin-label {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.checkout-pin-hidden {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 26px;
+  letter-spacing: 0.2em;
+}
+
+.checkout-pin[open] .checkout-pin-hidden,
+.checkout-pin[open] summary .checkout-button {
+  display: none;
+}
+
+.checkout-pin[open] summary {
+  padding-bottom: 0;
+}
+
+.checkout-pin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px 6px;
+}
+
+.checkout-pin-value {
+  font-family: var(--font-mono);
+  font-size: 26px;
+  letter-spacing: 0.2em;
+  overflow-wrap: anywhere;
+}
+
+.checkout-action-form {
+  display: flex;
+  margin-top: auto;
+}
+
+.checkout-action {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  margin-top: auto;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--lime);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.action-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action-secondary:hover {
+  background: var(--paper-sunken);
+}
+
 /* Card form */
 
 .form-title {
