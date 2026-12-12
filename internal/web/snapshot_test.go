@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // snapshot gets the offline copy of the browser's user.
@@ -91,7 +92,7 @@ func TestSnapshotHoldsTheActiveCards(t *testing.T) {
 		g.Wallet != "Personnel" || g.Balance != 3000 || g.FaceValue != 3000 || g.ExpiresOn != "2027-11-04" ||
 		g.Amount != "30,00\u00a0€" || g.Sub != "exp. 04/11/2027" ||
 		g.Last4 != "6789" || g.Number != testNumber || g.NumberGroups != "1234 5678 9012 3456 789" || g.PIN != testPIN ||
-		g.BarcodeFormat != "code128" || g.BarcodeValue != testNumber || g.Barcode != fmt.Sprintf("/cards/%d/barcode?v=1", gift) ||
+		g.BarcodeFormat != "code128" || g.BarcodeValue != testNumber || !barcodeOf(gift, 1).MatchString(g.Barcode) ||
 		g.BarcodeAlt != "Code-barres Code 128 de la carte" || g.Square {
 		t.Errorf("gift card %+v", g)
 	}
@@ -128,8 +129,43 @@ func TestSnapshotHoldsTheActiveCards(t *testing.T) {
 	form.Set("barcode_format", "qr")
 	mustSee(t, alice.post(cardPath(gift), form), cardPath(gift))
 	for _, c := range alice.snapshot().Cards {
-		if c.ID == gift && (c.Barcode != fmt.Sprintf("/cards/%d/barcode?v=2", gift) || !c.Square) {
+		if c.ID == gift && (!barcodeOf(gift, 2).MatchString(c.Barcode) || c.Barcode[:len(c.Barcode)-1] != g.Barcode[:len(g.Barcode)-1] || !c.Square) {
 			t.Errorf("after the edit: %+v", c)
+		}
+	}
+}
+
+// barcodeOf matches the URL of the barcode of card id at version in the
+// offline copy.
+func barcodeOf(id int64, version int) *regexp.Regexp {
+	return regexp.MustCompile(fmt.Sprintf(`^/cards/%d/barcode\?v=[0-9a-z]+\.%d$`, id, version))
+}
+
+// TestSnapshotBarcodeOfAReusedCardID checks that a card that gets the id of
+// a deleted one never gets the URL of its barcode in the offline copy:
+// the device would show the deleted card's barcode at the checkout.
+func TestSnapshotBarcodeOfAReusedCardID(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	personal := a.personalID(t, "Alice")
+	old := alice.createCard(giftForm(personal))
+	before := alice.snapshot().Cards[0].Barcode
+	mustSee(t, alice.post(cardPath(old)+"/delete", nil), "/")
+	a.clock.Add(time.Second)
+	form := giftForm(personal)
+	form.Set("number", "9999 8888 7777 6666")
+	id := alice.createCard(form)
+	if id != old {
+		t.Fatalf("card id %d, want the deleted %d: the test relies on SQLite reusing it", id, old)
+	}
+	after := alice.snapshot().Cards[0].Barcode
+	if !barcodeOf(id, 1).MatchString(before) || !barcodeOf(id, 1).MatchString(after) || before == after {
+		t.Errorf("barcode URL of the deleted card %q, of the new one %q", before, after)
+	}
+	for _, code := range []string{"1234", "9999", "8888"} {
+		if strings.Contains(after, code) {
+			t.Errorf("barcode URL %q holds a code", after)
 		}
 	}
 }

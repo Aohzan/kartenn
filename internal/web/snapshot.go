@@ -56,8 +56,8 @@ type offlineCard struct {
 	PIN           string `json:"pin,omitempty"`
 	BarcodeFormat string `json:"barcodeFormat,omitempty"`
 	BarcodeValue  string `json:"barcodeValue,omitempty"`
-	// Barcode is the URL of the image, which changes with the card's
-	// version: the device fetches it again after an edit only.
+	// Barcode is the URL of the image (barcodeURL), which changes with the
+	// card's version: the device fetches it again after an edit only.
 	Barcode    string `json:"barcode,omitempty"`
 	BarcodeAlt string `json:"barcodeAlt,omitempty"`
 	// Square tells that the barcode is a matrix, drawn smaller.
@@ -191,11 +191,21 @@ func newOfflineCard(l *i18n.Locale, v cardView, secrets card.Secrets) offlineCar
 	if v.HasBarcode() {
 		oc.BarcodeFormat = string(v.BarcodeFormat)
 		oc.BarcodeValue = secrets.Barcode()
-		oc.Barcode = "/cards/" + strconv.FormatInt(v.ID, 10) + "/barcode?v=" + strconv.Itoa(v.Version)
+		oc.Barcode = barcodeURL(v)
 		oc.BarcodeAlt = l.T("checkout.barcode", l.T("barcode."+string(v.BarcodeFormat)))
 		oc.Square = v.BarcodeFormat.Square()
 	}
 	return oc
+}
+
+// barcodeURL is the URL of a card's barcode in the offline copy, which a
+// device keeps while the URL stays the same (js/snapshot.js). Its token
+// changes with the card's codes, through the version, and never repeats
+// for an id, through the card's creation time: SQLite gives a deleted
+// card's id again, at version 1 again. Never derived from the codes.
+func barcodeURL(v cardView) string {
+	return "/cards/" + strconv.FormatInt(v.ID, 10) + "/barcode?v=" +
+		strconv.FormatInt(v.CreatedAt.UnixNano(), 36) + "." + strconv.Itoa(v.Version)
 }
 
 // snapshotError logs why the snapshot failed and answers 500: the device

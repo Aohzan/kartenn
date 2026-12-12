@@ -270,7 +270,10 @@ cards from confirmation emails. Status: early development, nothing released.
   barcode fails the refresh) in the Cache Storage `kartenn-snapshot`,
   which the service worker serves without network, behind a 502, 503 or
   504, or after `NETWORK_TIMEOUT` of silence (`copied`); never an
-  attachment. `/offline/cards` requires the session (401
+  attachment. An image is fetched only when its URL is not in the cache:
+  the barcode's (`barcodeURL`) carries the card's version, which every
+  change of its codes bumps, and its creation time, since SQLite gives a
+  deleted card's id again; never anything derived from the codes. `/offline/cards` requires the session (401
   for scripts, not a redirection), is `no-store`, logs one `offline copy
   sent` line (user, count, card ids), and writes its texts in the user's
   language. Pages refresh the copy at most every `MAX_AGE`, or after a
