@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -277,5 +278,56 @@ func TestServiceWorkerHasTheVAPIDKey(t *testing.T) {
 	}
 	if !strings.Contains(newApp(t, appOptions{noKey: true}).browser(t).page("/sw.js"), `const VAPID_KEY = "";`) {
 		t.Error("sw.js without a key has a VAPID key")
+	}
+}
+
+func TestReminderSettings(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	settings := alice.page("/settings")
+	for _, days := range []string{"30", "7", "1"} {
+		if !strings.Contains(settings, `name="d`+days+`" value="off" aria-pressed="true">J-`+days+`</button>`) {
+			t.Errorf("J-%s is not on:\n%s", days, settings)
+		}
+	}
+	mustSee(t, alice.post("/settings/reminders", url.Values{"d7": {"off"}}), "/settings#reminders")
+	mustSee(t, alice.post("/settings/reminders", url.Values{"d1": {"off"}, "d3": {"off"}, "d30": {"maybe"}}), "/settings#reminders")
+	settings = alice.page("/settings")
+	for days, on := range map[string]bool{"30": true, "7": false, "1": false} {
+		want := `name="d` + days + `" value="off" aria-pressed="true"`
+		if !on {
+			want = `name="d` + days + `" value="on" aria-pressed="false"`
+		}
+		if !strings.Contains(settings, want) {
+			t.Errorf("J-%s: want %s", days, want)
+		}
+	}
+	mustSee(t, alice.post("/settings/reminders", url.Values{"d7": {"on"}}), "/settings#reminders")
+	if !strings.Contains(alice.page("/settings"), `name="d7" value="off" aria-pressed="true"`) {
+		t.Error("J-7 is not on again")
+	}
+
+	// Each user has their own settings.
+	bob := a.loginAs(t, "Bob")
+	if !strings.Contains(bob.page("/settings"), `name="d1" value="off" aria-pressed="true"`) {
+		t.Error("Bob's J-1 is off")
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/settings/reminders", strings.NewReader("d30=off"))
+	rec := bob.send(req, http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Sec-Fetch-Site": {"cross-site"}})
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("cross-site: %d, want 403", rec.Code)
+	}
+}
+
+func TestReminderSettingsWithoutKey(t *testing.T) {
+	a := newApp(t, appOptions{noKey: true})
+	alice := a.browser(t)
+	alice.mustLogin()
+	if strings.Contains(alice.page("/settings"), "/settings/reminders") {
+		t.Error("the reminder settings are shown without a key")
+	}
+	if rec := alice.post("/settings/reminders", url.Values{"d7": {"off"}}); rec.Code != http.StatusNotFound {
+		t.Errorf("POST: %d, want 404", rec.Code)
 	}
 }

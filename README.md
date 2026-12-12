@@ -33,7 +33,7 @@ one is invalid or a required one is missing.
 | `KARTENN_DATA_DIR` | `data` (`/data` in the image) | SQLite database and attachments |
 | `KARTENN_BASE_URL` | `http://localhost:<port>` | Public URL of the instance, `http` or `https`, at the root of its host |
 | `KARTENN_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
-| `KARTENN_TIMEZONE` | `Europe/Paris` | IANA time zone of the dates shown, such as `America/Montreal` or `UTC` |
+| `KARTENN_TIMEZONE` | `Europe/Paris` | IANA time zone of the dates shown and of the reminders (09:00), such as `America/Montreal` or `UTC` |
 | `KARTENN_OIDC_ISSUER` | required | Issuer URL of the OpenID Connect provider, `https` (`http` only on localhost) |
 | `KARTENN_OIDC_CLIENT_ID` | required | Client registered at the provider |
 | `KARTENN_OIDC_CLIENT_SECRET` | required | Its secret, sent with HTTP Basic (`client_secret_basic`) |
@@ -128,7 +128,26 @@ until its next visit online. Turn it on only on a personal device locked
 with a screen lock. Each refresh is logged as `offline copy sent`, with the
 user and the ids of the cards sent.
 
-### Notifications
+### Expiry reminders
+
+Every day at 09:00 in `KARTENN_TIMEZONE`, Kartenn reminds the members of a
+wallet of its cards that expire soon: 30, 7 and 1 days before the expiry,
+each threshold on or off per user in the settings (all on by default). It
+covers the cards that are not archived, spent nor used, one reminder per
+card at a time: a card added 5 days before its expiry gets the reminder
+of 7 days, then the one of 1 day, and a card added 8 days before gets
+only the one of 7 days, the next day. A server stopped at 09:00 sends the
+day's reminders when it starts, unless another instance did; a reminder
+that reached no device goes again an hour later, once, then at the next
+run. The reminder holds the brand, the label, the days left and the link
+to the card. A table of the reminders sent keeps a restart, or two
+instances on one database, from sending one twice.
+
+The push service of a device sees the address of the instance (in the
+VAPID token) and a topic per card (`card-<id>`), not the card. A device
+that could not unsubscribe at logout (offline, no JavaScript) keeps
+showing the reminders the push service still holds, at most 12 hours
+old; they never hold a code.
 
 "Notifications on this device", in the settings, subscribes the browser to
 Web Push, and a button sends a test notification. Browsers deliver them

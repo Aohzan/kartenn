@@ -2254,6 +2254,21 @@ button.choice {
   align-self: flex-start;
 }
 
+.settings-days .chip {
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.settings-days .chip[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
 /* A switch: role="switch" with aria-checked, ink and lime when on. */
 .switch {
   position: relative;

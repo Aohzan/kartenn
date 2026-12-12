@@ -439,6 +439,10 @@
   "settings.offline.pending": "Copie en cours…",
   "settings.offline.error": "La copie n’a pas pu être mise à jour, réessayez plus tard.",
   "settings.reminders": "Rappels d’expiration",
+  "settings.reminders.label": "Rappeler avant l’expiration",
+  "settings.reminders.days.one": "J-%d",
+  "settings.reminders.days.other": "J-%d",
+  "settings.reminders.help": "Pour les cartes de tous vos portefeuilles qui ne sont ni archivées, ni dépensées, ni utilisées : une notification par échéance, à 9 h, sur chaque appareil où elles sont activées.",
   "settings.push.label": "Notifications sur cet appareil",
   "settings.push.enabled": "Activées sur cet appareil.",
   "settings.push.off": "Désactivées sur cet appareil.",
@@ -451,5 +455,9 @@
   "settings.push.sent": "Notification de test envoyée.",
   "settings.push.help": "Les notifications passent par le service de push du navigateur et ne contiennent jamais de numéro ni de PIN. La déconnexion les désactive sur cet appareil.",
   "settings.logout": "Se déconnecter et effacer les cartes hors ligne",
-  "push.test": "Les notifications fonctionnent sur cet appareil."
+  "push.test": "Les notifications fonctionnent sur cet appareil.",
+  "push.expiry.today": "Expire aujourd’hui",
+  "push.expiry.tomorrow": "Expire demain",
+  "push.expiry.days.one": "Expire dans %d jour",
+  "push.expiry.days.other": "Expire dans %d jours"
 }
