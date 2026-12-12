@@ -188,7 +188,13 @@ func TestLogo(t *testing.T) {
 	if err := f.store.SetLogo(ctx, f.user, 999, logo); !errors.Is(err, ErrNotFound) {
 		t.Errorf("logo of a missing brand: %v", err)
 	}
-	if err := f.store.DeleteLogo(ctx, f.user, id); err != nil {
+	if err := f.store.DeleteLogo(ctx, f.user, id, 3); !errors.Is(err, ErrConflict) {
+		t.Errorf("delete the logo at another version: %v, want ErrConflict", err)
+	}
+	if err := f.store.DeleteLogo(ctx, f.user, 999, 0); !errors.Is(err, ErrNotFound) {
+		t.Errorf("delete the logo of a missing brand: %v", err)
+	}
+	if err := f.store.DeleteLogo(ctx, f.user, id, 4); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := f.store.Brand(ctx, id); err != nil || b.HasLogo() || b.Version != 5 {

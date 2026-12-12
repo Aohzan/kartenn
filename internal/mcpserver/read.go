@@ -278,9 +278,17 @@ func duplicates(cards []card.Card, today time.Time) []duplicateJSON {
 }
 
 type brandJSON struct {
-	ID            int64  `json:"id"`
-	Name          string `json:"name"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// Color is the background of the brand's cards, "#rrggbb".
+	Color         string `json:"color"`
 	BarcodeFormat string `json:"barcode_format"`
+	Logo          bool   `json:"logo,omitempty"`
+	Version       int    `json:"version"`
+}
+
+func toBrandJSON(b catalog.Brand) brandJSON {
+	return brandJSON{ID: b.ID, Name: b.Name, Color: b.Color, BarcodeFormat: string(b.BarcodeFormat), Logo: b.HasLogo(), Version: b.Version}
 }
 
 func (s *Server) listBrands(ctx context.Context, _ *call, _ noInput) (any, error) {
@@ -290,18 +298,28 @@ func (s *Server) listBrands(ctx context.Context, _ *call, _ noInput) (any, error
 	}
 	out := make([]brandJSON, 0, len(brands))
 	for _, b := range brands {
-		out = append(out, brandJSON{ID: b.ID, Name: b.Name, BarcodeFormat: string(b.BarcodeFormat)})
+		out = append(out, toBrandJSON(b))
 	}
 	return map[string]any{"brands": out}, nil
 }
 
 type providerJSON struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	URL    string `json:"url,omitempty"`
-	Fees   string `json:"fees,omitempty"`
-	Limits string `json:"limits,omitempty"`
-	Offers int    `json:"offers"`
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	URL     string `json:"url,omitempty"`
+	Fees    string `json:"fees,omitempty"`
+	Limits  string `json:"limits,omitempty"`
+	Offers  int    `json:"offers"`
+	Version int    `json:"version"`
+}
+
+// toProviderJSON converts a provider; details adds its fees and limits.
+func toProviderJSON(p catalog.Provider, details bool) providerJSON {
+	out := providerJSON{ID: p.ID, Name: p.Name, URL: p.URL, Offers: p.Offers, Version: p.Version}
+	if details {
+		out.Fees, out.Limits = p.Fees, p.Limits
+	}
+	return out
 }
 
 func (s *Server) listProviders(ctx context.Context, _ *call, in providersInput) (any, error) {
@@ -311,11 +329,7 @@ func (s *Server) listProviders(ctx context.Context, _ *call, in providersInput) 
 	}
 	out := make([]providerJSON, 0, len(providers))
 	for _, p := range providers {
-		j := providerJSON{ID: p.ID, Name: p.Name, URL: p.URL, Offers: p.Offers}
-		if in.Details {
-			j.Fees, j.Limits = p.Fees, p.Limits
-		}
-		out = append(out, j)
+		out = append(out, toProviderJSON(p, in.Details))
 	}
 	return map[string]any{"providers": out}, nil
 }

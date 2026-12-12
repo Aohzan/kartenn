@@ -37,9 +37,9 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
 | `internal/webpush/` | Web Push with the standard library: the payload encrypted for a subscription (RFC 8291), the VAPID header (RFC 8292), `Client.Send` (`ErrGone` for 404 and 410), `PublicClient`, which refuses the addresses that are not public (its errors never hold the endpoint); `webpushtest/` fakes the browsers and their push service for the tests, decrypting the payloads |
 | `internal/notify/` | The VAPID key (created at first start, sealed) and the devices of the users, `push_subs` (`Store`: keys sealed under a purpose bound to the endpoint, bound to the session that subscribed them, at most `MaxDevices` per user, a device subscribed again by another user moves to them); `Push` sends a `Notification`, records the outcome and deletes the gone devices and those failing for `FailingFor`; the reminder settings, `notify_prefs` (`prefs.go`), and the daily expiry reminders (`reminder.go`: `Reminders.Run` in the serve process, `Send` claims each reminder in `notifications` before sending it) |
-| `internal/apikey/` | API keys of the users (`Store`: `ktn_<prefix>_<secret>`, the SHA-256 of the secret only, read-only unless `CanWrite`, revoked keys keep their row), `api_call_log`, the log of their calls (tool, card, outcome, never the arguments), kept `LogRetention`, and `api_uploads`, the single-use upload URLs (`upload.go`: `ClaimUpload`, `ReleaseUpload`) |
-| `internal/mcpserver/` | The MCP server (`modelcontextprotocol/go-sdk`), mounted by `internal/web` at `/mcp`: Streamable HTTP, stateless, JSON responses, behind `auth.RequireBearerToken` with the API keys. Tools registered with `addTool` (arguments decoded and checked by Kartenn, not by the SDK, so that no error repeats a value; errors mapped by `errorText`; every call logged), read tools (`read.go`), write tools (`write.go`), the upload URLs (`upload.go`, `POST /mcp/upload/{token}`) the prompt (`prompt.go`) and the rate limits (`limit.go`: token buckets per key and per address of the failed attempts); `readOnly` hides the write tools and the prompt from a read-only key |
-| `internal/money/` | `Parse`, the amounts typed in euros, into cents |
+| `internal/apikey/` | API keys of the users (`Store`: `ktn_<prefix>_<secret>`, the SHA-256 of the secret only, read-only unless `CanWrite`, revoked keys keep their row), `api_call_log`, the log of their calls (tool, card, outcome, never the arguments), kept `LogRetention`, and `api_uploads`, the single-use upload URLs of the attachments and the brand logos (`upload.go`: `PrepareUpload`, `PrepareLogoUpload`, `ClaimUpload`, `ReleaseUpload`) |
+| `internal/mcpserver/` | The MCP server (`modelcontextprotocol/go-sdk`), mounted by `internal/web` at `/mcp`: Streamable HTTP, stateless, JSON responses, behind `auth.RequireBearerToken` with the API keys. Tools registered with `addTool` (arguments decoded and checked by Kartenn, not by the SDK, so that no error repeats a value; errors mapped by `errorText`; every call logged), read tools (`read.go`), write tools (`write.go`), catalog write tools (`catalog.go`), the upload URLs (`upload.go`, `POST /mcp/upload/{token}`) the prompt (`prompt.go`) and the rate limits (`limit.go`: token buckets per key and per address of the failed attempts); `readOnly` hides the write tools and the prompt from a read-only key |
+| `internal/money/` | `Parse`, the amounts typed in euros, into cents; `ParsePercent`, the discounts in percent, into thousandths |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
 | `internal/web/` | Routes, security headers, web app manifest, service worker and offline page (`pwa.go`, `sw.js`), offline copy of the cards (`snapshot.go`), settings page (`settings.go`), API keys page (`apikeys.go`, the new key carried once to the page by a short-lived cookie, as invite links), push subscriptions of the devices (`push.go`, JSON, `requireSession`), login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it but for the offline features; `pwa.js`, `snapshot.js`, `offline.js`, `push.js` and `settings.js` are ES modules) |
 | `internal/web/jstest/` | `node --test` of `static/js/snapshot.js`, `static/js/push.js`, `static/js/pwa.js` (imported again per page, with a query string) and of `sw.js` (run in a `node:vm` context), browser APIs replaced by small fakes: no npm dependency, no DOM. `TestScriptsFindTheirElements` checks that the data attributes the page scripts look for are in their pages |
@@ -97,9 +97,9 @@ cards from confirmation emails. Status: early development, nothing released.
 - Brands are shared by the whole instance: any logged in user creates,
   edits and deletes them (a family instance; before the project is
   announced publicly, renaming, deleting and logos should move to
-  admins). Every change records `updated_by`, and the web layer logs it
-  with the user's id and the old -> new values. Names are unique by
-  `naming.Key`, stored in `name_key` (computed by Go: SQL cannot
+  admins). Every change records `updated_by`, and the web layer and the
+  MCP tools log it with the user's id and the old -> new values. Names
+  are unique by `naming.Key`, stored in `name_key` (computed by Go: SQL cannot
   normalize); a unique violation is `name.taken`, never a 500. A card
   names its brand; the card's transaction finds it by key or creates it
   implicit, in a palette color, and locks it: a brand with cards is not
@@ -220,14 +220,29 @@ cards from confirmation emails. Status: early development, nothing released.
   logged as none) and the outcome (`ok`, `preview`, `denied`, `error`),
   never the arguments; calls older than `apikey.LogRetention` go, every
   key's, at most once an hour. A read-only key neither lists nor calls
-  the write tools nor the prompt. Destructive tools (`archive_card`)
+  the write tools nor the prompt. Destructive tools (`archive_card`, `delete_offer`, `remove_brand_logo`)
   describe what they would do and act only when called again with
   `confirm=true`; `create_card` creates nothing when a card of the user's
   wallets has the same number (HMAC), unless `allow_duplicate=true`.
-  Files go through `prepare_attachment_upload`: a URL valid
-  `apikey.UploadTTL`, single use (claimed by one `UPDATE ... RETURNING`
-  before the body is read, released when the file is refused), while the
-  key can write; the file is stored by `card.Store.Attach` as the user's.
+  The catalog tools (`catalog.go`) go through the catalog store as the
+  pages do: `catalog.Invalid` is mapped by `catalogInvalidText`, the
+  updates merge the fields given into the current row and pass the
+  `version` given (else the current one; one below 1 is a conflict), and
+  `delete_offer` and `remove_brand_logo` are destructive, their
+  confirmation checked against the `version` given (`DeleteOffer` and
+  `DeleteLogo` take it, 0 for any). `catalogError` says "changed since the
+  version given" or, without one, "changed meanwhile". Their results hold
+  a provider's fees and limits and an offer's notes only when the call set
+  them or asks (`details`, `show_notes`).
+  Files go through `prepare_attachment_upload`, logos through
+  `prepare_brand_logo_upload`: a URL valid `apikey.UploadTTL`, single use
+  (claimed by one `UPDATE ... RETURNING` before the body is read, released
+  when the file is refused with a 4xx, never after a 5xx nor once the file
+  is stored), while the key can write. An `api_uploads` row
+  names a card or a brand, never both (migration 0013); deleting either
+  drops it. The file is stored as the user's by `card.Store.Attach`, the
+  logo by `catalog.Store.SetLogo` (`receiveLogo`, logged as
+  `upload_brand_logo`, the change logged as the brand pages do).
   Rate limits (`limit.go`, in memory): a token bucket per key on `/mcp` and
   the uploads, and one per address for the unknown keys and upload URLs,
   which answers 429 instead of 401 or 404 and logs once a minute; a valid

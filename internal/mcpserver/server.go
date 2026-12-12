@@ -96,6 +96,7 @@ func New(opts Options) (*Server, error) {
 	s.mcp.AddReceivingMiddleware(readOnly)
 	s.addReadTools()
 	s.addWriteTools()
+	s.addCatalogTools()
 	s.addPrompts()
 	return s, nil
 }
@@ -313,12 +314,15 @@ func (s *Server) errorText(ctx context.Context, tool string, err error) string {
 	var (
 		terr toolError
 		inv  card.Invalid
+		cinv catalog.Invalid
 	)
 	switch {
 	case errors.As(err, &terr):
 		return string(terr)
 	case errors.As(err, &inv):
 		return invalidText(inv)
+	case errors.As(err, &cinv):
+		return catalogInvalidText(cinv)
 	case errors.Is(err, card.ErrNotFound):
 		return "card not found: it does not exist or is not in a wallet of the user"
 	case errors.Is(err, wallet.ErrNotFound):

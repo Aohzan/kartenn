@@ -311,7 +311,7 @@ func (s *Store) SetLogo(ctx context.Context, userID, id int64, data []byte) erro
 	if err := checkLogo(data); err != nil {
 		return err
 	}
-	return s.setLogo(ctx, userID, id, http.DetectContentType(data), data)
+	return s.setLogo(ctx, userID, id, 0, http.DetectContentType(data), data)
 }
 
 func checkLogo(data []byte) error {
@@ -337,24 +337,23 @@ func checkLogo(data []byte) error {
 	return nil
 }
 
-// DeleteLogo removes the logo of a brand.
-func (s *Store) DeleteLogo(ctx context.Context, userID, id int64) error {
-	return s.setLogo(ctx, userID, id, "", nil)
+// DeleteLogo removes the logo of a brand, unless the brand changed since
+// version (0 for any version).
+func (s *Store) DeleteLogo(ctx context.Context, userID, id int64, version int) error {
+	return s.setLogo(ctx, userID, id, version, "", nil)
 }
 
-func (s *Store) setLogo(ctx context.Context, userID, id int64, kind string, data []byte) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE brands SET logo = $1, logo_type = $2, implicit = FALSE,
+// setLogo sets the logo of a brand at version, any when 0.
+func (s *Store) setLogo(ctx context.Context, userID, id int64, version int, kind string, data []byte) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE brands SET logo = $1, logo_type = $2, implicit = FALSE,
     version = version + 1, updated_by = $3, updated_at = $4
-WHERE id = $5`, data, kind, userID, s.now().UTC(), id)
-	if err != nil {
-		return fmt.Errorf("set logo: %w", err)
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+WHERE id = $5 AND ($6 = 0 OR version = $6)`, data, kind, userID, s.now().UTC(), id, version)
+		if err != nil {
+			return fmt.Errorf("set logo: %w", err)
+		}
+		return updated(ctx, tx, res, "brands", id)
+	})
 }
 
 // Logo returns a brand and its logo; ErrNotFound when it has none.

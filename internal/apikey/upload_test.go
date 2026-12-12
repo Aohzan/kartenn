@@ -2,6 +2,7 @@ package apikey
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 )
@@ -41,7 +42,7 @@ func TestUploadIsClaimedOnce(t *testing.T) {
 	}
 
 	u, err := f.store.ClaimUpload(t.Context(), token)
-	if err != nil || u.KeyID != k.ID || u.UserID != alice || u.CardID != cardID {
+	if err != nil || u.KeyID != k.ID || u.UserID != alice || u.CardID != cardID || u.BrandID != 0 {
 		t.Fatalf("ClaimUpload = %+v, %v", u, err)
 	}
 	if _, err := f.store.ClaimUpload(t.Context(), token); !errors.Is(err, ErrUploadNotFound) {
@@ -55,6 +56,43 @@ func TestUploadIsClaimedOnce(t *testing.T) {
 	}
 	if _, err := f.store.ClaimUpload(t.Context(), "AAAAAAAAAAAAAAAAAAAAAAAAAA"); !errors.Is(err, ErrUploadNotFound) {
 		t.Errorf("unknown token: %v", err)
+	}
+}
+
+func TestLogoUpload(t *testing.T) {
+	f := newFixture(t)
+	alice := f.user("alice")
+	k, _ := f.create(alice, "assistant", true)
+	var brand int64
+	if err := f.db.QueryRowContext(t.Context(), "INSERT INTO brands (name, name_key, color) VALUES ('Ikea', 'ikea', '#0058a3') RETURNING id").
+		Scan(&brand); err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := f.store.PrepareLogoUpload(t.Context(), k.ID, brand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := f.store.ClaimUpload(t.Context(), token)
+	if err != nil || u.BrandID != brand || u.CardID != 0 || u.UserID != alice {
+		t.Fatalf("ClaimUpload = %+v, %v", u, err)
+	}
+	if _, err := f.store.ClaimUpload(t.Context(), token); !errors.Is(err, ErrUploadNotFound) {
+		t.Errorf("second claim: %v", err)
+	}
+	// An upload is for a card or a brand, not both nor none.
+	for _, ids := range [][2]any{{nil, nil}, {f.card(alice), brand}} {
+		if _, err := f.db.ExecContext(t.Context(), `INSERT INTO api_uploads (key_id, card_id, brand_id, token_hash, expires_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $5)`, k.ID, ids[0], ids[1], []byte(fmt.Sprint(ids)), f.now); err == nil {
+			t.Errorf("upload for %v stored", ids)
+		}
+	}
+	// Deleting the brand drops its uploads.
+	if _, err := f.db.ExecContext(t.Context(), "DELETE FROM brands WHERE id = $1", brand); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := f.db.QueryRowContext(t.Context(), "SELECT count(*) FROM api_uploads").Scan(&n); err != nil || n != 0 {
+		t.Errorf("uploads left: %d, %v", n, err)
 	}
 }
 

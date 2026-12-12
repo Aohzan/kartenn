@@ -100,8 +100,8 @@ func TestMigrateCreatesTheSchemaOnce(t *testing.T) {
 		}
 		versions = append(versions, v)
 	}
-	if !slices.Equal(versions, []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}) {
-		t.Fatalf("applied versions = %v, want [1 2 3 4 5 6 7 8 9 10 11 12]", versions)
+	if !slices.Equal(versions, []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}) {
+		t.Fatalf("applied versions = %v, want [1 2 3 4 5 6 7 8 9 10 11 12 13]", versions)
 	}
 
 	for _, table := range []string{"users", "sessions", "wallets", "wallet_members", "wallet_invites", "cards", "transactions", "attachments", "brands", "providers", "offers", "push_vapid", "push_subs", "notify_prefs", "notifications", "notify_runs"} {
@@ -287,6 +287,42 @@ FROM brands b LEFT JOIN cards c ON c.brand_id = b.id GROUP BY b.id ORDER BY b.id
 	var unlinked int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM cards WHERE brand_id IS NULL").Scan(&unlinked); err != nil || unlinked != 0 {
 		t.Errorf("%d cards without a brand (%v)", unlinked, err)
+	}
+}
+
+func TestLogoUploadsMigrationKeepsTheUploads(t *testing.T) {
+	ctx := t.Context()
+	db := openTest(t)
+	migrateUpTo(t, db, 12)
+	for _, q := range []string{
+		"INSERT INTO users (id, name, oidc_issuer, oidc_sub) VALUES (1, 'Ada', 'https://auth.example.org', 'ada')",
+		"INSERT INTO wallets (id, name, personal, created_by) VALUES (1, '', TRUE, 1)",
+		"INSERT INTO brands (id, name, name_key, color) VALUES (1, 'Ikea', 'ikea', '#0058a3')",
+		"INSERT INTO cards (id, wallet_id, kind, brand_id, created_by) VALUES (1, 1, 'voucher', 1, 1)",
+		"INSERT INTO api_keys (id, user_id, name, prefix, secret_hash, can_write, created_at) VALUES (1, 1, 'test', 'abcdefgh', x'00', TRUE, '2026-12-01 09:00:00')",
+		"INSERT INTO api_uploads (key_id, card_id, token_hash, expires_at, created_at) VALUES (1, 1, x'01', '2026-12-01 10:00:00', '2026-12-01 09:45:00')",
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var (
+		card  int64
+		brand sql.NullInt64
+	)
+	if err := db.QueryRowContext(ctx, "SELECT card_id, brand_id FROM api_uploads").Scan(&card, &brand); err != nil || card != 1 || brand.Valid {
+		t.Errorf("upload = card %d, brand %v, %v", card, brand, err)
+	}
+	// The foreign keys of the rebuilt table hold.
+	if _, err := db.ExecContext(ctx, "DELETE FROM cards WHERE id = 1"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM api_uploads").Scan(&n); err != nil || n != 0 {
+		t.Errorf("uploads left: %d, %v", n, err)
 	}
 }
 

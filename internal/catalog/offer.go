@@ -303,13 +303,17 @@ func lockOffer(ctx context.Context, tx *sql.Tx, id int64) (Offer, error) {
 	return o, nil
 }
 
-// DeleteOffer deletes an offer and returns it.
-func (s *Store) DeleteOffer(ctx context.Context, id int64) (Offer, error) {
+// DeleteOffer deletes an offer, unless it changed since version (0 for
+// any version), and returns it.
+func (s *Store) DeleteOffer(ctx context.Context, id int64, version int) (Offer, error) {
 	var old Offer
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if old, err = lockOffer(ctx, tx, id); err != nil {
 			return err
+		}
+		if version != 0 && old.Version != version {
+			return ErrConflict
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM offers WHERE id = $1", id); err != nil {
 			return fmt.Errorf("delete offer: %w", err)
