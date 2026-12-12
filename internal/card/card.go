@@ -116,6 +116,7 @@ func (inv Invalid) Error() string {
 var Problems = []string{
 	"wallet", "wallet.move", "expires_on", "kind", "brand", "label", "face_value", "price_paid",
 	"number", "number.required", "pin", "barcode_format", "barcode_value", "barcode_value.required", "notes",
+	"face_value.spent",
 }
 
 // Card is a card as a member of its wallet sees it, without its secrets.
@@ -143,7 +144,11 @@ type Card struct {
 	Notes         string
 	// ArchivedAt is when the card was archived, zero when it is not.
 	ArchivedAt time.Time
-	Version    int
+	// Spent is the sum of the transactions of a gift card, in cents.
+	Spent int64
+	// UsedAt is when a voucher was used, zero while it is not.
+	UsedAt  time.Time
+	Version int
 	// CreatedBy is the user who created the card, 0 once deleted.
 	CreatedBy     int64
 	CreatedByName string
@@ -185,10 +190,36 @@ func (c Card) Paid() int64 {
 	return *c.PricePaid
 }
 
-// Balance is what is left on a gift card, in cents; the face value of
-// another kind.
+// Balance is what is left on a gift card, in cents: its face value minus
+// its transactions. 0 for the other kinds.
 func (c Card) Balance() int64 {
-	return c.FaceValue
+	if c.Kind != Gift {
+		return 0
+	}
+	return max(0, c.FaceValue-c.Spent)
+}
+
+// Used tells whether a voucher was used, or a gift card spent entirely.
+func (c Card) Used() bool {
+	switch c.Kind {
+	case Gift:
+		return c.Balance() == 0
+	case Voucher:
+		return !c.UsedAt.IsZero()
+	}
+	return false
+}
+
+// Value is what the card is still worth at the checkout, in cents: the
+// balance of a gift card, the face value of a voucher not used yet.
+func (c Card) Value() int64 {
+	switch {
+	case c.Kind == Gift:
+		return c.Balance()
+	case c.Kind == Voucher && !c.Used():
+		return c.FaceValue
+	}
+	return 0
 }
 
 // Saved is the face value minus the price paid, in cents.
@@ -459,6 +490,17 @@ WHERE id = $15 AND version = $16`,
 		} else if n == 0 {
 			return ErrConflict
 		}
+		// After the UPDATE, which locks the card against a concurrent
+		// spending.
+		if c.Kind == Gift {
+			spent, err := spentOn(ctx, tx, cardID)
+			if err != nil {
+				return err
+			}
+			if in.FaceValue < spent {
+				return Invalid{"face_value": "face_value.spent"}
+			}
+		}
 		return nil
 	})
 }
@@ -515,7 +557,8 @@ type Filter struct {
 // the membership m of the user in the card's wallet w.
 const cardColumns = `c.id, c.wallet_id, w.name, w.personal, c.kind, c.brand, c.label,
     coalesce(c.face_value, 0), c.price_paid, c.currency, c.expires_on, c.number_last4,
-    c.number_enc IS NOT NULL, c.pin_enc IS NOT NULL, c.barcode_format, c.notes, c.archived_at, c.version,
+    c.number_enc IS NOT NULL, c.pin_enc IS NOT NULL, c.barcode_format, c.notes, c.archived_at,
+    (SELECT coalesce(sum(t.amount), 0) FROM transactions t WHERE t.card_id = c.id), c.used_at, c.version,
     coalesce(c.created_by, 0), coalesce(u.name, ''), c.created_at, c.updated_at,
     m.role = 'owner' OR coalesce(c.created_by = m.user_id, false)`
 
@@ -533,11 +576,12 @@ func scanCard(row scanner) (Card, error) {
 		price     sql.NullInt64
 		expires   sql.NullTime
 		archived  sql.NullTime
+		used      sql.NullTime
 		barcodeFm string
 	)
 	err := row.Scan(&c.ID, &c.WalletID, &c.WalletName, &c.WalletPersonal, &c.Kind, &c.Brand, &c.Label,
 		&c.FaceValue, &price, &c.Currency, &expires, &c.Last4,
-		&c.HasNumber, &c.HasPIN, &barcodeFm, &c.Notes, &archived, &c.Version,
+		&c.HasNumber, &c.HasPIN, &barcodeFm, &c.Notes, &archived, &c.Spent, &used, &c.Version,
 		&c.CreatedBy, &c.CreatedByName, &c.CreatedAt, &c.UpdatedAt, &c.CanDelete)
 	if err != nil {
 		return Card{}, err
@@ -550,6 +594,9 @@ func scanCard(row scanner) (Card, error) {
 	}
 	if archived.Valid {
 		c.ArchivedAt = archived.Time
+	}
+	if used.Valid {
+		c.UsedAt = used.Time
 	}
 	c.BarcodeFormat = barcode.Format(barcodeFm)
 	return c, nil

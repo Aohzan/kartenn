@@ -113,6 +113,8 @@ func New(opts Options) (*Server, error) {
 		"local": func(t time.Time) time.Time { return t.In(s.opts.TimeZone) },
 		// group splits a card number in groups of 4 characters.
 		"group": groupCode,
+		// neg negates an amount: {{.L.Money (neg .Amount)}}.
+		"neg": func(n int64) int64 { return -n },
 	}
 	if s.pages, err = parsePages(embedded, funcs); err != nil {
 		return nil, err
@@ -181,6 +183,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /cards/{id}/unarchive", s.requireUser(s.unarchiveCard))
 	mux.HandleFunc("GET /cards/{id}/delete", s.requireUser(s.confirmDeleteCard))
 	mux.HandleFunc("POST /cards/{id}/delete", s.requireUser(s.deleteCard))
+	mux.HandleFunc("GET /cards/{id}/spend", s.requireUser(s.spendForm))
+	mux.HandleFunc("POST /cards/{id}/transactions", s.requireUser(s.spend))
+	mux.HandleFunc("POST /cards/{id}/transactions/{transaction}/delete", s.requireUser(s.deleteTransaction))
+	mux.HandleFunc("POST /cards/{id}/use", s.requireUser(s.useVoucher))
+	mux.HandleFunc("POST /cards/{id}/unuse", s.requireUser(s.unuseVoucher))
 	mux.HandleFunc("GET /invites/{token}", s.requireUser(s.invite))
 	mux.HandleFunc("POST /invites/{token}", s.requireUser(s.joinWallet))
 

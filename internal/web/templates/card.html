@@ -13,13 +13,18 @@
 <progress class="hero-progress" max="{{$card.FaceValue}}" value="{{$card.Balance}}" aria-label="{{.L.T "cards.progress" (.L.Money $card.Balance) (.L.Money $card.FaceValue)}}">{{.L.Money $card.Balance}}</progress>
 {{else if eq $card.Kind "voucher"}}
 <p class="hero-amount amount">{{if $card.FaceValue}}{{.L.Money $card.FaceValue}}{{else}}{{.L.T "cards.kind.voucher.short"}}{{end}}</p>
-<p class="hero-sub">{{with $card.Label}}{{.}} · {{end}}{{.L.T "cards.kind.voucher"}}</p>
+<p class="hero-sub">{{with $card.Label}}{{.}} · {{end}}{{.L.T "cards.kind.voucher"}}{{if $card.Used}} · {{.L.T "cards.used_on" (.L.Date (local $card.UsedAt))}}{{end}}</p>
 {{else}}
 <p class="hero-amount amount">{{.L.T "cards.kind.loyalty.short"}}</p>
 <p class="hero-sub">{{with $card.Label}}{{.}} · {{end}}{{.L.T "cards.kind.loyalty"}}</p>
 {{end}}
 </header>
 <div class="card-body">
+{{if not $card.Archived}}<div class="card-actions">
+{{if eq $card.Kind "gift"}}{{if gt $card.Balance 0}}<a class="action-round" href="/cards/{{$card.ID}}/spend" aria-label="{{.L.T "spend.link"}}" title="{{.L.T "spend.link"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></a>{{end}}
+{{else if eq $card.Kind "voucher"}}{{if $card.Used}}<form method="post" action="/cards/{{$card.ID}}/unuse"><button class="button-ghost" type="submit">{{.L.T "cards.unuse"}}</button></form>
+{{else}}<form class="action-form" method="post" action="/cards/{{$card.ID}}/use"><button class="action-main" type="submit">{{.L.T "cards.use"}}</button></form>{{end}}
+{{end}}</div>{{end}}
 {{if $card.Archived}}<p class="notice">{{.L.T "cards.archived_on" (.L.Date (local $card.ArchivedAt))}}</p>{{end}}
 {{with .Data.Duplicates}}<div class="alert" role="alert">
 <p>{{$.L.N "cards.duplicates" (len .)}}</p>
@@ -32,6 +37,23 @@
 <a class="tile" href="/wallets/{{$card.WalletID}}"><span class="tile-label">{{.L.N "cards.wallet" .Data.Members}}</span><span class="tile-value amount">{{if $card.WalletPersonal}}{{.L.T "wallets.personal"}}{{else}}{{$card.WalletName}}{{end}}</span></a>
 </div>
 {{with $card.Notes}}<p class="card-notes">{{.}}</p>{{end}}
+{{if eq $card.Kind "gift"}}{{with .Data.Capped}}<p class="notice" role="status">{{$.L.T "spend.capped" ($.L.Money .)}}</p>{{end}}
+<h2 class="history-title">{{.L.T "cards.history"}}</h2>
+<ul class="history">
+{{range .Data.Transactions}}<li class="history-item">
+<span class="avatar {{.Avatar.Class}}" aria-hidden="true">{{.Avatar.Initials}}</span>
+<span class="history-text"><span class="history-label">{{if .Note}}{{.Note}}{{else}}{{$.L.T "cards.history.spent"}}{{end}}</span>
+<span class="history-meta">{{$.L.Date .On}}{{with .CreatedByName}} · {{.}}{{end}}</span></span>
+<span class="history-amount amount">{{$.L.Money (neg .Amount)}}</span>
+{{if not $card.Archived}}<form method="post" action="/cards/{{$card.ID}}/transactions/{{.ID}}/delete"><button class="history-delete" type="submit" aria-label="{{$.L.T "cards.history.delete" ($.L.Money .Amount) ($.L.Date .On)}}" title="{{$.L.T "cards.history.delete" ($.L.Money .Amount) ($.L.Date .On)}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>{{end}}
+</li>
+{{end}}<li class="history-item">
+<span class="avatar avatar-5" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+<span class="history-text"><span class="history-label">{{.L.T "cards.history.added"}}</span>
+<span class="history-meta">{{.L.Date (local $card.CreatedAt)}}{{with $card.CreatedByName}} · {{.}}{{end}}</span></span>
+<span class="history-amount amount">+{{.L.Money $card.FaceValue}}</span>
+</li>
+</ul>{{end}}
 <p class="card-meta">{{if $card.CreatedByName}}{{.L.T "cards.created_by" $card.CreatedByName (.L.Date (local $card.CreatedAt))}}{{else}}{{.L.T "cards.created" (.L.Date (local $card.CreatedAt))}}{{end}}</p>
 <div class="card-links">
 {{if $card.Archived}}<form method="post" action="/cards/{{$card.ID}}/unarchive"><button class="button-ghost" type="submit">{{.L.T "cards.unarchive"}}</button></form>

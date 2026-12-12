@@ -33,7 +33,7 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/card/` | Cards (`Store`), with the same membership checks: a non-member gets `ErrNotFound`. Codes sealed by `internal/secret`, never logged |
 | `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
-| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons) |
+| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it) |
 | `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
@@ -86,6 +86,11 @@ cards from confirmation emails. Status: early development, nothing released.
   (single use, no balance), loyalty card (number and barcode only). A card
   keeps its kind. Brand is free text until the brands come (one column to
   link). Edits carry the card's `version`: an old one is a conflict.
+- A spending is a transaction (amount, day, note) of a gift card; one
+  above the balance spends the balance, and the face value cannot go below
+  what was spent. A voucher is marked used (`used_at`), and back. An
+  archived card is not spent, and keeps its history and its voucher state
+  (`card.ErrArchived`, 409) until unarchived; it can still be edited.
 - The discount is computed (`1 - price paid / face value`), never stored.
   Provider discounts are entered by hand: no scraping, the catalogs need a
   login.

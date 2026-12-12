@@ -1287,6 +1287,201 @@ a.tile:hover {
   text-decoration: underline;
 }
 
+/* Card page: actions and spending history. */
+
+.action-form {
+  display: flex;
+  flex: 1;
+}
+
+.history-title {
+  margin-top: 6px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.history-item .avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.history-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.history-label {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.history-amount {
+  flex: none;
+  font-family: var(--font-text);
+  font-weight: 600;
+}
+
+.history-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.history-delete:hover {
+  background: var(--paper-sunken);
+  color: var(--ink);
+}
+
+/* Spending: the amount in large type over a keypad. */
+
+.spend-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 26rem;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.spend-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.spend-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-text);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.brand-swatch {
+  width: 22px;
+  height: 16px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--brand);
+}
+
+.spend-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.spend-amount {
+  width: 100%;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: clamp(48px, 16vw, 72px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.spend-amount::placeholder {
+  color: var(--line);
+}
+
+.spend-after {
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.spend-after.spend-over {
+  color: var(--danger);
+}
+
+.spend-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.spend-options .field-label {
+  width: 100%;
+}
+
+.spend-date {
+  flex: 1;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.keypad[hidden] {
+  display: none;
+}
+
+.key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 60px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.key:active {
+  background: var(--paper-sunken);
+}
+
+.spend-form .action-main {
+  min-height: 60px;
+  margin-top: 8px;
+}
+
 /* Card form */
 
 .form-title {
@@ -1418,6 +1613,13 @@ select.field {
   border-radius: var(--radius-pill);
   font-size: 14px;
   cursor: pointer;
+}
+
+button.choice {
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
 }
 
 .choices input:checked + .choice {
