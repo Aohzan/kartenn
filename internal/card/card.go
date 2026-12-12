@@ -240,14 +240,6 @@ func (c Card) Value() int64 {
 	return 0
 }
 
-// Saved is the face value minus the price paid, in cents.
-func (c Card) Saved() int64 {
-	if !c.HasPrice() {
-		return 0
-	}
-	return c.FaceValue - *c.PricePaid
-}
-
 // Secrets are the decrypted codes of a card.
 type Secrets struct {
 	Number string
@@ -725,6 +717,25 @@ ORDER BY c.expires_on IS NULL, c.expires_on, lower(b.name), c.id`, userID, f.Wal
 		cards = append(cards, c)
 	}
 	return cards, rows.Err()
+}
+
+// Saved is what buying the cards of the user's wallets at a discount
+// saved, in cents: the face value minus the price paid, summed over every
+// card with both, archived ones included; over the cards of one wallet
+// when walletID is not 0. Computed, never stored.
+func (s *Store) Saved(ctx context.Context, userID, walletID int64) (int64, error) {
+	var saved int64
+	// The CAST keeps a bigint on PostgreSQL, whose sum of bigints is a
+	// numeric.
+	err := s.db.QueryRowContext(ctx, `SELECT CAST(coalesce(sum(c.face_value - c.price_paid), 0) AS BIGINT)
+FROM cards c
+JOIN wallet_members m ON m.wallet_id = c.wallet_id AND m.user_id = $1
+WHERE ($2 = 0 OR c.wallet_id = $2) AND c.face_value > 0 AND c.price_paid IS NOT NULL`,
+		userID, walletID).Scan(&saved)
+	if err != nil {
+		return 0, fmt.Errorf("sum the savings: %w", err)
+	}
+	return saved, nil
 }
 
 // Get returns a card of a wallet of which the user is a member.
