@@ -529,9 +529,15 @@ func (s *Store) Deletable(ctx context.Context, userID, walletID int64) error {
 }
 
 // deletable is the one place that decides whether a wallet may be deleted:
-// a wallet that holds cards may not. There are no cards yet; their check
-// comes with them.
-func deletable(_ context.Context, _ *sql.Tx, _ int64) error {
+// a wallet that holds cards, archived ones included, may not.
+func deletable(ctx context.Context, tx *sql.Tx, walletID int64) error {
+	var cards bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM cards WHERE wallet_id = $1)", walletID).Scan(&cards); err != nil {
+		return fmt.Errorf("count cards: %w", err)
+	}
+	if cards {
+		return ErrNotEmpty
+	}
 	return nil
 }
 
@@ -607,6 +613,21 @@ func (s *Store) setRole(ctx context.Context, userID, walletID, memberID int64, r
 		}
 		return nil
 	})
+}
+
+// Lock locks the row of a wallet in tx, as the transactions of this
+// package do, for a change that depends on the wallet's existence or
+// members, such as adding a card to it. ErrNotFound when the wallet does
+// not exist.
+func Lock(ctx context.Context, tx *sql.Tx, walletID int64) error {
+	return lockWallet(ctx, tx, walletID)
+}
+
+// RoleIn returns the role of the user in a wallet, read in tx;
+// ErrNotFound when the user is not a member.
+func RoleIn(ctx context.Context, tx *sql.Tx, walletID, userID int64) (Role, error) {
+	role, _, err := membership(ctx, tx, walletID, userID)
+	return role, err
 }
 
 // lockWallet locks the row of a wallet until the end of the transaction,

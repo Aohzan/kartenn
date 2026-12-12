@@ -2,14 +2,39 @@
 {{define "main"}}
 <section class="home">
 <h1 class="greeting">{{.L.T "home.greeting" .User.Name}}</h1>
+{{if .Data.Archived}}<p class="home-total amount">{{.L.T "home.archived.title"}}</p>
+{{else}}<div>
+<p class="home-total amount">{{.L.Money .Data.Total}}</p>
+<p class="home-caption">{{.L.N "home.count" (len .Data.Cards)}}{{if gt .Data.Saved 0}} · <span class="highlight">{{.L.T "home.saved" (.L.Money .Data.Saved)}}</span>{{end}}</p>
+</div>{{end}}
 <nav class="chips" aria-label="{{.L.T "home.filter"}}">
-<a class="chip" href="/"{{if eq .Data.Selected 0}} aria-current="page"{{end}}>{{.L.T "home.filter.all"}}</a>
-{{range .Data.Wallets}}<a class="chip" href="/?wallet={{.ID}}"{{if eq $.Data.Selected .ID}} aria-current="page"{{end}}>{{if .Personal}}{{$.L.T "wallets.personal"}}{{else}}{{.Name}}{{end}}</a>
+<a class="chip" href="/{{if .Data.Archived}}?archived=1{{end}}"{{if eq .Data.Selected 0}} aria-current="page"{{end}}>{{.L.T "home.filter.all"}}</a>
+{{range .Data.Wallets}}<a class="chip" href="/?wallet={{.ID}}{{if $.Data.Archived}}&amp;archived=1{{end}}"{{if eq $.Data.Selected .ID}} aria-current="page"{{end}}>{{if .Personal}}{{$.L.T "wallets.personal"}}{{else}}{{.Name}}{{end}}</a>
 {{end}}</nav>
+{{with .Data.Cards}}
+<ul class="stack">
+{{range .}}<li><a class="stack-card brand-{{.Color}}{{if or .Expired .Archived}} stack-card-off{{end}}" href="/cards/{{.ID}}">
+<span class="stack-top">
+<span class="stack-title">
+<span class="stack-brand">{{.Brand}}</span>
+<span class="stack-sub">{{with .Label}}{{.}} · {{end}}{{if .Expired}}{{$.L.T "cards.expired_on" ($.L.Date .ExpiresOn)}}{{else if and .HasExpiry (eq .Days 0)}}{{$.L.T "cards.expires_today"}}{{else if .HasExpiry}}{{$.L.N "cards.expires_in" .Days}}{{else}}{{$.L.T (printf "cards.kind.%s" .Kind)}}{{end}}</span>
+</span>
+<span class="stack-amount amount">{{if eq .Kind "gift"}}{{$.L.Money .Balance}}{{else if eq .Kind "voucher"}}{{if .FaceValue}}{{$.L.Money .FaceValue}}{{else}}{{$.L.T "cards.kind.voucher.short"}}{{end}}{{end}}</span>
+</span>
+<span class="stack-foot">
+<span class="code">{{with .Last4}}•••• {{.}}{{end}}</span>
+<span>{{if .WalletPersonal}}{{$.L.T "wallets.personal"}}{{else}}{{.WalletName}}{{end}}</span>
+</span>
+</a></li>
+{{end}}</ul>
+{{else}}
 <div class="empty-stack">
-<p class="empty-title">{{.L.T "home.empty.title"}}</p>
-<p class="empty-text">{{.L.T "home.empty.text"}}</p>
+<p class="empty-title">{{if .Data.Archived}}{{.L.T "home.archived.empty"}}{{else}}{{.L.T "home.empty.title"}}{{end}}</p>
+{{if not .Data.Archived}}<p class="empty-text">{{.L.T "home.empty.text"}}</p>
+<a class="button" href="/cards/new{{with .Data.Selected}}?wallet={{.}}{{end}}">{{.L.T "cards.new.title"}}</a>{{end}}
 {{with .Data.Selected}}<a class="button-ghost" href="/wallets/{{.}}">{{$.L.T "home.empty.manage"}}</a>{{end}}
 </div>
+{{end}}
+<p class="home-links">{{if .Data.Archived}}<a href="/{{with .Data.Selected}}?wallet={{.}}{{end}}">{{.L.T "home.archived.back"}}</a>{{else}}<a href="/?archived=1{{with .Data.Selected}}&amp;wallet={{.}}{{end}}">{{.L.T "home.archived.link"}}</a>{{end}}</p>
 </section>
 {{end}}

@@ -60,6 +60,48 @@ func (l *Locale) Date(t time.Time) string {
 	return t.Format(l.T("format.date"))
 }
 
+// Money formats an amount in cents with the separators of the
+// format.decimal and format.thousands messages, in the format.money
+// message: "1 234,50 €" in French, "€1,234.50" in English. A negative
+// amount starts with a minus sign.
+func (l *Locale) Money(cents int64) string {
+	sign := ""
+	if cents < 0 {
+		sign, cents = "−", -cents
+	}
+	return sign + fmt.Sprintf(l.T("format.money"), l.number(cents/100)+l.T("format.decimal")+fmt.Sprintf("%02d", cents%100))
+}
+
+// Percent formats thousandths as a percentage with at most one decimal,
+// in the format.percent message: 85 is "8,5 %" in French, "8.5%" in
+// English, 50 is "5 %". A negative value starts with a minus sign.
+func (l *Locale) Percent(milli int64) string {
+	sign := ""
+	if milli < 0 {
+		sign, milli = "−", -milli
+	}
+	n := l.number(milli / 10)
+	if milli%10 != 0 {
+		n += l.T("format.decimal") + strconv.FormatInt(milli%10, 10)
+	}
+	return sign + fmt.Sprintf(l.T("format.percent"), n)
+}
+
+// number formats a non-negative integer with the format.thousands
+// separator.
+func (l *Locale) number(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	sep := l.T("format.thousands")
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteString(sep)
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // Has reports whether the catalog has key.
 func (l *Locale) Has(key string) bool {
 	_, ok := l.messages[key]

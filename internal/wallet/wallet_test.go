@@ -507,3 +507,36 @@ func TestPersonalWalletIsNotShared(t *testing.T) {
 		t.Errorf("join a personal wallet: err = %v, want ErrInvalidInvite", err)
 	}
 }
+
+// TestAWalletWithCardsStays checks deletable: a wallet that holds a card,
+// archived or not, is neither deleted nor left by its last member.
+func TestAWalletWithCardsStays(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	alice := f.user("Alice")
+	foyer := f.shared("Foyer", alice)
+	var card int64
+	if err := f.db.QueryRowContext(ctx,
+		"INSERT INTO cards (wallet_id, kind, brand, archived_at) VALUES ($1, 'loyalty', 'Shop', $2) RETURNING id",
+		foyer, f.now).Scan(&card); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.Deletable(ctx, alice, foyer); !errors.Is(err, ErrNotEmpty) {
+		t.Errorf("Deletable = %v, want ErrNotEmpty", err)
+	}
+	if err := f.store.Delete(ctx, alice, foyer); !errors.Is(err, ErrNotEmpty) {
+		t.Errorf("Delete = %v, want ErrNotEmpty", err)
+	}
+	if _, err := f.store.Leave(ctx, alice, foyer); !errors.Is(err, ErrNotEmpty) {
+		t.Errorf("Leave = %v, want ErrNotEmpty", err)
+	}
+	if _, err := f.store.Get(ctx, alice, foyer); err != nil {
+		t.Errorf("the wallet is gone: %v", err)
+	}
+	if _, err := f.db.ExecContext(ctx, "DELETE FROM cards WHERE id = $1", card); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.Delete(ctx, alice, foyer); err != nil {
+		t.Errorf("Delete of the emptied wallet: %v", err)
+	}
+}

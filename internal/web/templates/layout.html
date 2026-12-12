@@ -23,8 +23,9 @@
 </a>
 {{if .User}}
 <nav class="tabbar" aria-label="{{.L.T "nav.label"}}">
-<a class="tab" href="/"{{if eq .Page "home"}} aria-current="page"{{end}}>{{.L.T "nav.cards"}}</a>
+<a class="tab" href="/"{{if or (eq .Page "home") (eq .Page "card") (eq .Page "card_delete")}} aria-current="page"{{end}}>{{.L.T "nav.cards"}}</a>
 <a class="tab" href="/wallets"{{if or (eq .Page "wallets") (eq .Page "wallet_new") (eq .Page "wallet_leave") (eq .Page "wallet_delete")}} aria-current="page"{{end}}>{{.L.T "nav.sharing"}}</a>
+<a class="tab-add" href="/cards/new" aria-label="{{.L.T "cards.new.title"}}" title="{{.L.T "cards.new.title"}}"{{if eq .Page "card_form"}} aria-current="page"{{end}}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
 </nav>
 {{end}}
 {{with .User}}

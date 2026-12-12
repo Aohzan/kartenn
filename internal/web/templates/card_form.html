@@ -1,0 +1,92 @@
+{{define "title"}}{{if .Data.Card}}{{.L.T "cards.edit.page_title"}}{{else}}{{.L.T "cards.new.page_title"}}{{end}}{{end}}
+{{define "main"}}{{$f := .Data.Fields}}{{$e := .Data.Errors}}
+<section class="form-page card-form-page">
+<div class="page-head">
+<a class="round-button" href="{{with .Data.Card}}/cards/{{.ID}}{{else}}/{{end}}" aria-label="{{.L.T "common.cancel"}}" title="{{.L.T "common.cancel"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+<h1 class="form-title">{{if .Data.Card}}{{.L.T "cards.edit.title"}}{{else}}{{.L.T "cards.new.title"}}{{end}}</h1>
+</div>
+{{if and (not .Data.Enabled) (not .Data.Card)}}
+<p class="alert" role="alert">{{.L.T "cards.no_key"}}</p>
+{{else}}
+{{if .Data.Conflict}}<p class="alert" role="alert">{{.L.T "cards.conflict"}} <a href="/cards/{{.Data.Card.ID}}">{{.L.T "cards.conflict.see"}}</a></p>
+{{else if $e}}<p class="alert" role="alert">{{.L.T "cards.invalid"}}</p>{{end}}
+<form class="form card-form" method="post" action="{{with .Data.Card}}/cards/{{.ID}}{{else}}/cards{{end}}">
+{{with .Data.Card}}<input type="hidden" name="version" value="{{$f.Version}}">
+<p class="form-kind">{{$.L.T (printf "cards.kind.%s" .Kind)}}</p>
+{{else}}<fieldset class="segmented">
+<legend class="visually-hidden">{{.L.T "cards.field.kind"}}</legend>
+{{range .Data.Kinds}}<input class="visually-hidden" type="radio" name="kind" id="kind-{{.}}" value="{{.}}"{{if eq (print .) $f.Kind}} checked{{end}}>
+<label for="kind-{{.}}">{{$.L.T (printf "cards.kind.%s" .)}}</label>
+{{end}}</fieldset>
+{{with index $e "kind"}}<p class="field-error">{{$.L.T .}}</p>{{end}}{{end}}
+
+<label class="field-label" for="brand">{{.L.T "cards.field.brand"}}</label>
+<input class="field" id="brand" name="brand" type="text" required maxlength="50" value="{{$f.Brand}}" autocomplete="off"{{with index $e "brand"}} aria-invalid="true" aria-describedby="brand-error"{{end}}>
+{{with index $e "brand"}}<p class="field-error" id="brand-error">{{$.L.T .}}</p>{{end}}
+
+<label class="field-label" for="label">{{.L.T "cards.field.label"}}</label>
+<input class="field" id="label" name="label" type="text" maxlength="80" value="{{$f.Label}}" autocomplete="off" placeholder="{{.L.T "cards.field.label.placeholder"}}"{{with index $e "label"}} aria-invalid="true" aria-describedby="label-error"{{end}}>
+{{with index $e "label"}}<p class="field-error" id="label-error">{{$.L.T .}}</p>{{end}}
+
+{{if or (not .Data.Card) (ne $f.Kind "loyalty")}}<div class="value-fields">
+<div class="field-row">
+<div class="field-cell">
+<label class="field-label" for="face_value">{{.L.T "cards.field.face_value"}}</label>
+<input class="field amount-field" id="face_value" name="face_value" type="text" inputmode="decimal" value="{{$f.FaceValue}}" autocomplete="off" placeholder="{{.L.T "cards.field.face_value.placeholder"}}"{{with index $e "face_value"}} aria-invalid="true" aria-describedby="face_value-error"{{end}}>
+{{with index $e "face_value"}}<p class="field-error" id="face_value-error">{{$.L.T .}}</p>{{end}}
+</div>
+<div class="field-cell">
+<label class="field-label" for="price_paid">{{.L.T "cards.field.price_paid"}}</label>
+<input class="field amount-field" id="price_paid" name="price_paid" type="text" inputmode="decimal" value="{{$f.PricePaid}}" autocomplete="off" placeholder="{{.L.T "cards.field.price_paid.placeholder"}}"{{with index $e "price_paid"}} aria-invalid="true" aria-describedby="price_paid-error"{{end}}>
+{{with index $e "price_paid"}}<p class="field-error" id="price_paid-error">{{$.L.T .}}</p>{{end}}
+</div>
+</div>
+<p class="field-hint">{{.L.T "cards.field.value.hint"}}</p>
+<label class="field-label" for="expires_on">{{.L.T "cards.field.expires_on"}}</label>
+<input class="field" id="expires_on" name="expires_on" type="date" value="{{$f.ExpiresOn}}"{{with index $e "expires_on"}} aria-invalid="true" aria-describedby="expires_on-error"{{end}}>
+{{with index $e "expires_on"}}<p class="field-error" id="expires_on-error">{{$.L.T .}}</p>{{end}}
+</div>{{end}}
+
+<label class="field-label" for="number">{{.L.T "cards.field.number"}}</label>
+<input class="field code" id="number" name="number" type="text" maxlength="80" value="{{$f.Number}}" autocomplete="off" autocapitalize="characters" spellcheck="false"{{with index $e "number"}} aria-invalid="true" aria-describedby="number-error"{{end}}>
+{{with index $e "number"}}<p class="field-error" id="number-error">{{$.L.T .}}</p>{{end}}
+
+{{if or (not .Data.Card) (ne $f.Kind "loyalty")}}<div class="value-fields">
+<label class="field-label" for="pin">{{.L.T "cards.field.pin"}}</label>
+<input class="field code" id="pin" name="pin" type="text" maxlength="40" value="{{$f.PIN}}" autocomplete="off" autocapitalize="characters" spellcheck="false"{{with index $e "pin"}} aria-invalid="true" aria-describedby="pin-error"{{end}}>
+{{with index $e "pin"}}<p class="field-error" id="pin-error">{{$.L.T .}}</p>{{end}}
+</div>{{end}}
+
+<div class="field-row">
+<div class="field-cell">
+<label class="field-label" for="barcode_format">{{.L.T "cards.field.barcode_format"}}</label>
+<select class="field" id="barcode_format" name="barcode_format"{{with index $e "barcode_format"}} aria-invalid="true" aria-describedby="barcode_format-error"{{end}}>
+{{range .Data.Formats}}<option value="{{.}}"{{if eq (print .) $f.BarcodeFormat}} selected{{end}}>{{$.L.T (printf "barcode.%s" .)}}</option>
+{{end}}</select>
+</div>
+<div class="field-cell">
+<label class="field-label" for="barcode_value">{{.L.T "cards.field.barcode_value"}}</label>
+<input class="field code" id="barcode_value" name="barcode_value" type="text" maxlength="512" value="{{$f.BarcodeValue}}" autocomplete="off" spellcheck="false" placeholder="{{.L.T "cards.field.barcode_value.placeholder"}}"{{with index $e "barcode_value"}} aria-invalid="true" aria-describedby="barcode_value-error"{{end}}>
+</div>
+</div>
+{{with index $e "barcode_format"}}<p class="field-error" id="barcode_format-error">{{$.L.T .}}</p>{{end}}
+{{with index $e "barcode_value"}}<p class="field-error" id="barcode_value-error">{{$.L.T .}}</p>{{end}}
+
+<fieldset class="choices"{{with index $e "wallet"}} aria-describedby="wallet-error"{{end}}>
+<legend class="field-label">{{.L.T "cards.field.wallet"}}</legend>
+{{range .Data.Wallets}}<input class="visually-hidden" type="radio" name="wallet" id="wallet-{{.ID}}" value="{{.ID}}"{{if eq (printf "%d" .ID) $f.Wallet}} checked{{end}}>
+<label class="choice" for="wallet-{{.ID}}">{{if .Personal}}{{$.L.T "wallets.personal"}}{{else}}{{.Name}} · {{len .Members}}{{end}}</label>
+{{end}}</fieldset>
+{{with index $e "wallet"}}<p class="field-error" id="wallet-error">{{$.L.T .}}</p>{{end}}
+
+<label class="field-label" for="notes">{{.L.T "cards.field.notes"}}</label>
+<textarea class="field field-area" id="notes" name="notes" rows="3" maxlength="2000"{{with index $e "notes"}} aria-invalid="true" aria-describedby="notes-error"{{end}}>{{$f.Notes}}</textarea>
+{{with index $e "notes"}}<p class="field-error" id="notes-error">{{$.L.T .}}</p>{{end}}
+
+<div class="form-actions">
+<button class="button button-wide" type="submit">{{if .Data.Card}}{{.L.T "cards.edit.submit"}}{{else}}{{.L.T "cards.new.submit"}}{{end}}</button>
+</div>
+</form>
+{{end}}
+</section>
+{{end}}

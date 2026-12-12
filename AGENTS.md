@@ -29,8 +29,11 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql` |
 | `internal/auth/` | OIDC login (`oidc.go`: discovery on first use, PKCE, state, nonce) and the users and sessions in the database (`store.go`); `authtest/` serves a fake provider for the tests |
 | `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French. `{{.L.N "key" n}}` picks `key.one` or `key.other`, `{{.L.Date (local t)}}` formats with `format.date` in `KARTENN_TIMEZONE` |
-| `internal/wallet/` | Wallets, members and invite links (`Store`); every method takes the acting user and checks the membership in its transaction |
-| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons) |
+| `internal/wallet/` | Wallets, members and invite links (`Store`); every method takes the acting user and checks the membership in its transaction. `Lock` and `RoleIn` let other stores do the same |
+| `internal/card/` | Cards (`Store`), with the same membership checks: a non-member gets `ErrNotFound`. Codes sealed by `internal/secret`, never logged |
+| `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
+| `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
+| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons) |
 | `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
@@ -52,14 +55,18 @@ cards from confirmation emails. Status: early development, nothing released.
   $1` (`lockWallet`): on PostgreSQL, the checks of concurrent transactions
   on the same wallet (at least one owner...) then see each other's changes.
 - Deleting a user must delete their personal wallet explicitly:
-  `wallets.created_by` is `ON DELETE SET NULL`, which would orphan it.
+  `wallets.created_by` is `ON DELETE SET NULL`, which would orphan it. Its
+  cards first: `cards.wallet_id` is `ON DELETE RESTRICT`.
+- Amounts are integer cents (`INTEGER`), in EUR; a calendar date such as
+  an expiry is a `DATE` column at 00:00 UTC, shown without time zone
+  conversion.
 
 ## Domain rules
 
 - A card belongs to exactly one wallet. Every user has a personal wallet;
   shared wallets have owners and members. Every member views, spends, edits
-  and archives the wallet's cards; deleting a card is for its creator and the
-  wallet owners.
+  and archives the wallet's cards; deleting a card, or moving it to another
+  wallet, is for its creator and the wallet owners.
 - A user gets a personal wallet at first login (migration 0002 created
   those of the users before it). It is never shared, left nor deleted. A
   shared wallet keeps at least one owner: owners promote and demote owners,
@@ -67,7 +74,7 @@ cards from confirmation emails. Status: early development, nothing released.
 - Owners delete a shared wallet (after a confirmation page), and its last
   member leaving deletes it. A wallet that holds cards can be neither
   deleted nor left by its last member: `deletable` in `internal/wallet` is
-  the one function that decides, and gets the card check with the cards.
+  the one function that decides, from the `cards` table.
 - Invite links: a random token (`rand.Text`), stored as its SHA-256, valid
   `wallet.InviteTTL`, single use, revocable by the owners, shown once to the
   owner who creates it, and working only while that owner owns the wallet.
@@ -76,14 +83,21 @@ cards from confirmation emails. Status: early development, nothing released.
 - A user who is not a member of a wallet gets 404 on all its routes, as for
   a wallet that does not exist; a member gets 403 for the owners' actions.
 - Card kinds: gift card (balance = face value minus its transactions), voucher
-  (single use, no balance), loyalty card (number and barcode only).
+  (single use, no balance), loyalty card (number and barcode only). A card
+  keeps its kind. Brand is free text until the brands come (one column to
+  link). Edits carry the card's `version`: an old one is a conflict.
 - The discount is computed (`1 - price paid / face value`), never stored.
   Provider discounts are entered by hand: no scraping, the catalogs need a
   login.
 - Card numbers, PINs, barcode values and attachments are encrypted with
-  AES-256-GCM under `ENCRYPTION_KEY`, the ciphertext prefixed by a key id.
-  Duplicates are found with an HMAC of the normalized number; only the last 4
-  digits stay readable.
+  AES-256-GCM under `KARTENN_ENCRYPTION_KEY`, the ciphertext prefixed by a
+  key id. Without the key no card is created, and with cards the server
+  refuses to start. Duplicates are found with an HMAC of the normalized
+  number (letters and digits, upper case) among the user's wallets only; the
+  last 4 characters stay readable when the number has at least 8. Each
+  ciphertext's purpose names its column and card id, so it opens in its row
+  only. Pages show the codes only to the
+  members, on the edit form and the checkout screen.
 - MCP never returns a full card number or PIN. Per-user API keys, read-only
   unless allowed to write, hashed at rest, every call logged. Destructive
   tools act only when called again with `confirm=true`. Files go through

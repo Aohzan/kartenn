@@ -1,0 +1,11 @@
+{{define "title"}}{{.L.T "cards.delete.page_title"}}{{end}}
+{{define "main"}}
+<section class="form-page">
+<h1 class="page-title">{{.L.T "cards.delete.title" .Data.Card.Brand}}</h1>
+<p class="lead">{{.L.T "cards.delete.text"}}</p>
+<form class="form-actions" method="post" action="/cards/{{.Data.Card.ID}}/delete">
+<button class="button button-danger" type="submit">{{.L.T "cards.delete"}}</button>
+<a class="button-ghost" href="/cards/{{.Data.Card.ID}}">{{.L.T "common.cancel"}}</a>
+</form>
+</section>
+{{end}}

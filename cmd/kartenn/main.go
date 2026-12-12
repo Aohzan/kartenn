@@ -19,9 +19,11 @@ import (
 	"time"
 
 	"github.com/Aohzan/kartenn/internal/auth"
+	"github.com/Aohzan/kartenn/internal/card"
 	"github.com/Aohzan/kartenn/internal/config"
 	"github.com/Aohzan/kartenn/internal/db"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/secret"
 	"github.com/Aohzan/kartenn/internal/wallet"
 	"github.com/Aohzan/kartenn/internal/web"
 )
@@ -77,6 +79,21 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 	if err := db.Migrate(ctx, database); err != nil {
 		return err
 	}
+	keys, err := keyring(cfg)
+	if err != nil {
+		return err
+	}
+	cards := card.NewStore(database, keys, nil)
+	stale, err := cards.CheckKeys(ctx)
+	if err != nil {
+		return err
+	}
+	switch {
+	case keys == nil:
+		slog.Warn("KARTENN_ENCRYPTION_KEY is not set: cards cannot be created")
+	case stale > 0:
+		slog.Warn("card codes are sealed by an old key: run kartenn rotate-key", "codes", stale)
+	}
 	bundle, err := i18n.Load()
 	if err != nil {
 		return err
@@ -101,6 +118,7 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 		DB:      database,
 		Users:   auth.NewStore(database, nil),
 		Wallets: wallet.NewStore(database, nil),
+		Cards:   cards,
 		// The dates shown; the expiry reminders will use it too.
 		TimeZone: cfg.TimeZone,
 		OIDC:     oidc,
@@ -141,6 +159,15 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 		return err
 	}
 	return nil
+}
+
+// keyring returns the keys of the card codes, nil without
+// KARTENN_ENCRYPTION_KEY.
+func keyring(cfg config.Config) (*secret.Keyring, error) {
+	if cfg.EncryptionKey == nil {
+		return nil, nil
+	}
+	return secret.NewKeyring(cfg.EncryptionKey, cfg.OldEncryptionKeys...)
 }
 
 // healthcheck asks the local server's /healthz and fails unless it answers 200.

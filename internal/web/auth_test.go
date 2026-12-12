@@ -14,8 +14,10 @@ import (
 
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/auth/authtest"
+	"github.com/Aohzan/kartenn/internal/card"
 	"github.com/Aohzan/kartenn/internal/db"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/secret"
 	"github.com/Aohzan/kartenn/internal/wallet"
 )
 
@@ -68,7 +70,12 @@ type appOptions struct {
 	logout  string // KARTENN_OIDC_LOGOUT_URL, none by default
 	// timeZone of the dates shown, UTC by default.
 	timeZone *time.Location
+	// noKey runs the app without KARTENN_ENCRYPTION_KEY.
+	noKey bool
 }
+
+// testKey is the KARTENN_ENCRYPTION_KEY of the tests.
+var testKey = []byte("kartenn-test-key-0123456789abcde")
 
 func newApp(t *testing.T, o appOptions) *app {
 	t.Helper()
@@ -107,9 +114,17 @@ func newApp(t *testing.T, o appOptions) *app {
 	if a.i18n, err = i18n.Load(); err != nil {
 		t.Fatal(err)
 	}
+	var keys *secret.Keyring
+	if !o.noKey {
+		if keys, err = secret.NewKeyring(testKey); err != nil {
+			t.Fatal(err)
+		}
+	}
 	a.h = newTestServer(t, Options{
 		Version: o.version, BaseURL: base, I18n: a.i18n,
-		Users: auth.NewStore(a.db, a.clock.Now), Wallets: wallet.NewStore(a.db, a.clock.Now), TimeZone: o.timeZone, OIDC: oidc,
+		Users: auth.NewStore(a.db, a.clock.Now), Wallets: wallet.NewStore(a.db, a.clock.Now),
+		Cards:    card.NewStore(a.db, keys, a.clock.Now),
+		TimeZone: o.timeZone, Now: a.clock.Now, OIDC: oidc,
 	})
 	return a
 }

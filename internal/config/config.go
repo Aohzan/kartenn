@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Aohzan/kartenn/internal/secret"
+
 	// The time zone database, absent from the distroless image.
 	_ "time/tzdata"
 )
@@ -38,6 +40,14 @@ type Config struct {
 	TimeZone *time.Location
 	// OIDC is the OpenID Connect provider users log in with.
 	OIDC OIDC
+	// EncryptionKey is the master key of the card codes and attachments
+	// (KARTENN_ENCRYPTION_KEY, 32 bytes in standard base64), nil when not
+	// set: the server then refuses to start once cards exist.
+	EncryptionKey []byte
+	// OldEncryptionKeys open what earlier keys sealed, during a rotation
+	// (KARTENN_ENCRYPTION_OLD_KEYS, comma-separated, optional): rotate-key
+	// seals it all again with EncryptionKey.
+	OldEncryptionKeys [][]byte
 }
 
 // OIDC is the OpenID Connect client registration of the instance. Every
@@ -123,6 +133,9 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("KARTENN_OIDC_LOGOUT_URL: %w", err))
 		}
 	}
+
+	cfg.EncryptionKey, cfg.OldEncryptionKeys, err = parseKeys(getenv("KARTENN_ENCRYPTION_KEY"), getenv("KARTENN_ENCRYPTION_OLD_KEYS"))
+	errs = append(errs, err)
 
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
@@ -214,6 +227,42 @@ func parseLogoutURL(raw string) error {
 	default:
 		return fmt.Errorf("%q: the scheme must be https (http only on localhost)", shown)
 	}
+}
+
+// parseKeys decodes the encryption key and the old ones. The errors never
+// repeat a value.
+func parseKeys(current, old string) ([]byte, [][]byte, error) {
+	var (
+		errs    []error
+		key     []byte
+		oldKeys [][]byte
+		err     error
+	)
+	if current != "" {
+		if key, err = secret.ParseKey(current); err != nil {
+			errs = append(errs, fmt.Errorf("KARTENN_ENCRYPTION_KEY: %w", err))
+		}
+	}
+	if old != "" {
+		if current == "" {
+			errs = append(errs, errors.New("KARTENN_ENCRYPTION_OLD_KEYS: set KARTENN_ENCRYPTION_KEY too"))
+		}
+		seen := map[string]bool{current: true}
+		for i, s := range strings.Split(old, ",") {
+			s = strings.TrimSpace(s)
+			k, err := secret.ParseKey(s)
+			switch {
+			case err != nil:
+				errs = append(errs, fmt.Errorf("KARTENN_ENCRYPTION_OLD_KEYS: key %d: %w", i+1, err))
+			case seen[s]:
+				errs = append(errs, fmt.Errorf("KARTENN_ENCRYPTION_OLD_KEYS: key %d is given twice, or is KARTENN_ENCRYPTION_KEY", i+1))
+			default:
+				oldKeys = append(oldKeys, k)
+			}
+			seen[s] = true
+		}
+	}
+	return key, oldKeys, errors.Join(errs...)
 }
 
 func isLoopback(host string) bool {
