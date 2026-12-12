@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Aohzan/kartenn/internal/apikey"
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/card"
 	"github.com/Aohzan/kartenn/internal/catalog"
@@ -159,6 +160,7 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 		Users:   auth.NewStore(database, nil),
 		Wallets: wallet.NewStore(database, nil),
 		Catalog: catalog.NewStore(database, nil),
+		APIKeys: apikey.NewStore(database, nil),
 		Cards:   cards,
 		// The dates shown, as the days of the expiry reminders.
 		TimeZone: cfg.TimeZone,

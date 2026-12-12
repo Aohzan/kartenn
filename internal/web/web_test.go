@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/Aohzan/kartenn/internal/apikey"
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/card"
 	"github.com/Aohzan/kartenn/internal/catalog"
@@ -38,12 +39,13 @@ func newServer(t *testing.T, opts Options) *Server {
 	if opts.Version == "" {
 		opts.Version = "test"
 	}
-	if opts.Users == nil || opts.Wallets == nil || opts.Cards == nil || opts.Catalog == nil {
+	if opts.Users == nil || opts.Wallets == nil || opts.Cards == nil || opts.Catalog == nil || opts.APIKeys == nil {
 		database := newDB(t)
 		opts.Users = auth.NewStore(database, nil)
 		opts.Wallets = wallet.NewStore(database, nil)
 		opts.Cards = card.NewStore(database, nil, nil)
 		opts.Catalog = catalog.NewStore(database, nil)
+		opts.APIKeys = apikey.NewStore(database, nil)
 	}
 	if opts.OIDC == nil {
 		o, err := auth.NewOIDC(auth.OIDCConfig{

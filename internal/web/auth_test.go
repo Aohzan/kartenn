@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Aohzan/kartenn/internal/apikey"
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/auth/authtest"
 	"github.com/Aohzan/kartenn/internal/card"
@@ -139,6 +140,7 @@ func newApp(t *testing.T, o appOptions) *app {
 		Users: auth.NewStore(a.db, a.clock.Now), Wallets: wallet.NewStore(a.db, a.clock.Now),
 		Cards:    card.NewStore(a.db, keys, a.clock.Now).WithFiles(filepath.Join(t.TempDir(), "attachments")),
 		Catalog:  catalog.NewStore(a.db, a.clock.Now),
+		APIKeys:  apikey.NewStore(a.db, a.clock.Now),
 		TimeZone: o.timeZone, Now: a.clock.Now, OIDC: oidc, Push: push,
 	})
 	return a
