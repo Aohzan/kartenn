@@ -413,5 +413,10 @@
   "error.card_archived.title": "Carte archivée",
   "error.card_archived.text": "Cette carte est archivée : désarchivez-la pour la modifier.",
   "error.internal.title": "Erreur du serveur",
-  "error.internal.text": "Un problème est survenu de notre côté. Réessayez dans un instant."
+  "error.internal.text": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+  "offline.page_title": "Hors ligne · Kartenn",
+  "offline.badge": "Hors ligne",
+  "offline.title": "Pas de réseau",
+  "offline.text": "Cette page a besoin du réseau. Réessayez une fois connecté.",
+  "offline.retry": "Réessayer"
 }

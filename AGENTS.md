@@ -35,8 +35,8 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/catalog/` | Instance-wide reference data, any logged in user edits it: brands (`brand.go`: color, default barcode format, logo in the database), providers (`provider.go`) and their offers (`offer.go`, one per provider and brand). `EnsureBrand` finds or creates a card's brand in the card's transaction |
 | `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
-| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it) |
-| `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`) |
+| `internal/web/` | Routes, security headers, web app manifest, service worker and offline page (`pwa.go`, `sw.js`), login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it) |
+| `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`); `icons/` draws the PNG icons of the manifest from the mark of `favicon.svg` (`mise run icons`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
 | `.github/workflows/image.yml` | Image build, called by the CI; publishes `ghcr.io/aohzan/kartenn` for a release |
@@ -214,6 +214,18 @@ cards from confirmation emails. Status: early development, nothing released.
   to the URL (served `immutable`); files inside `static/` refer to each
   other with relative URLs. Theme C tokens are the custom properties at the
   top of `static/css/app.css`.
+- Installable web app: `/manifest.webmanifest` (in the browser's language:
+  browsers fetch it without cookies) and the service worker `/sw.js`, at
+  the root for the scope `/`, `no-cache`. `/sw.js` is `sw.js` after the
+  constants of the build (release, hash of the offline page in every
+  language, version and URLs of the static files), so a change of any of
+  them installs a new worker, which caches the offline page again and
+  drops the previous caches. It caches the static files and `/offline`,
+  the page of the navigations without network or behind a 502, 503 or
+  504, never a page of a user (they are `no-store`). `/offline` follows
+  the language setting of the session's user but holds nothing of theirs;
+  every page sends its language to the worker, which caches `/offline`
+  again when its `Content-Language` differs.
 - Configuration comes from `KARTENN_*` environment variables only, read and
   validated by `internal/config` (every error reported at once); a new
   variable also goes in the README table.

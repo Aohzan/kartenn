@@ -145,8 +145,9 @@ func TestHomeIsTranslated(t *testing.T) {
 func TestPagesHaveNoInlineScriptOrStyle(t *testing.T) {
 	b := newApp(t, appOptions{}).browser(t)
 	pages := map[string]string{
-		"/login": b.do(http.MethodGet, "/login", nil).Body.String(),
-		"/nope":  b.do(http.MethodGet, "/nope", nil).Body.String(),
+		"/login":   b.do(http.MethodGet, "/login", nil).Body.String(),
+		"/nope":    b.do(http.MethodGet, "/nope", nil).Body.String(),
+		"/offline": b.do(http.MethodGet, "/offline", nil).Body.String(),
 	}
 	b.mustLogin()
 	pages["/"] = b.do(http.MethodGet, "/", nil).Body.String()
