@@ -39,6 +39,7 @@ one is invalid or a required one is missing.
 | `KARTENN_OIDC_CLIENT_SECRET` | required | Its secret, sent with HTTP Basic (`client_secret_basic`) |
 | `KARTENN_OIDC_LOGOUT_URL` | none | Logout page of the provider, used when it announces no `end_session_endpoint`, `https` (`http` only on localhost) |
 | `KARTENN_ENCRYPTION_KEY` | required once cards exist | 32 random bytes in standard base64, which encrypt the card codes: `openssl rand -base64 32` |
+| `KARTENN_ENCRYPTION_OLD_KEYS` | none | During a key rotation, the previous keys, comma-separated |
 
 ### Login
 
@@ -70,6 +71,23 @@ number of 8 or more stay readable. Without the key, Kartenn starts but refuses t
 cards, and once cards exist it refuses to start. Losing the key loses every
 code: keep it in a password manager, outside the data volume and its
 backups.
+
+To change the key:
+
+1. Set `KARTENN_ENCRYPTION_KEY` to a new key and `KARTENN_ENCRYPTION_OLD_KEYS`
+   to the current one, then restart: Kartenn reads with both keys and
+   encrypts with the new one.
+2. Run `kartenn rotate-key` with the same environment, such as
+   `docker exec kartenn /usr/local/bin/kartenn rotate-key`: it encrypts
+   every code again with the new key.
+3. Remove `KARTENN_ENCRYPTION_OLD_KEYS` and restart.
+
+Kartenn refuses to start when a code was encrypted by a key it was not
+given, and logs a warning while codes wait for `rotate-key`. Until it has
+run, a new card is not flagged as a duplicate of a card added before the
+rotation: their numbers are compared under different keys. Backups taken
+before the rotation still open with the old key: keep it as long as them,
+or destroy both.
 
 ## Development
 
