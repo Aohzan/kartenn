@@ -188,6 +188,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /cards/{id}/transactions/{transaction}/delete", s.requireUser(s.deleteTransaction))
 	mux.HandleFunc("POST /cards/{id}/use", s.requireUser(s.useVoucher))
 	mux.HandleFunc("POST /cards/{id}/unuse", s.requireUser(s.unuseVoucher))
+	mux.HandleFunc("POST /cards/{id}/attachments", s.requireUser(s.attach))
+	mux.HandleFunc("GET /cards/{id}/attachments/{attachment}", s.requireUser(s.attachment))
+	mux.HandleFunc("POST /cards/{id}/attachments/{attachment}/delete", s.requireUser(s.deleteAttachment))
 	mux.HandleFunc("GET /invites/{token}", s.requireUser(s.invite))
 	mux.HandleFunc("POST /invites/{token}", s.requireUser(s.joinWallet))
 

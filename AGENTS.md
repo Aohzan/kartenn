@@ -30,10 +30,10 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/auth/` | OIDC login (`oidc.go`: discovery on first use, PKCE, state, nonce) and the users and sessions in the database (`store.go`); `authtest/` serves a fake provider for the tests |
 | `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French. `{{.L.N "key" n}}` picks `key.one` or `key.other`, `{{.L.Date (local t)}}` formats with `format.date` in `KARTENN_TIMEZONE` |
 | `internal/wallet/` | Wallets, members and invite links (`Store`); every method takes the acting user and checks the membership in its transaction. `Lock` and `RoleIn` let other stores do the same |
-| `internal/card/` | Cards (`Store`), with the same membership checks: a non-member gets `ErrNotFound`. Codes sealed by `internal/secret`, never logged |
+| `internal/card/` | Cards (`Store`), with the same membership checks: a non-member gets `ErrNotFound`. Codes sealed by `internal/secret`, never logged; spending (`spend.go`), attachments (`attachment.go`), key rotation (`rotate.go`) |
 | `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
-| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it) |
+| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it) |
 | `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
@@ -103,6 +103,16 @@ cards from confirmation emails. Status: early development, nothing released.
   ciphertext's purpose names its column and card id, so it opens in its row
   only. Pages show the codes only to the
   members, on the edit form and the checkout screen.
+- Attachments: PDF and images sniffed from the content (never the client's
+  type), `card.MaxFileSize` and `card.MaxFiles` per card. The upload is
+  read in memory (no `ParseMultipartForm`, which spills to temporary
+  files); only the sealed content reaches the disk, in
+  `KARTENN_DATA_DIR/attachments/<id>`, under a purpose bound to the id.
+  Downloads are `Content-Disposition: attachment`, `no-store`, with a
+  `sandbox` CSP. A file is synced (then its directory) before the commit of
+  its row, and removed after the commit that deletes it; `SweepFiles`
+  removes the strays older than 10 minutes at startup. A missing or damaged
+  file is logged and skipped by `CheckKeys` and `rotate-key`.
 - MCP never returns a full card number or PIN. Per-user API keys, read-only
   unless allowed to write, hashed at rest, every call logged. Destructive
   tools act only when called again with `confirm=true`. Files go through

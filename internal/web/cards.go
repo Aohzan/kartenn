@@ -66,6 +66,11 @@ type cardPage struct {
 	Capped int64
 	// Transactions are the spending of a gift card, most recent first.
 	Transactions []transactionView
+	Attachments  []card.Attachment
+	// FileError is the catalog key of a refused upload.
+	FileError string
+	// MaxFiles and MaxFileSize bound the attachments.
+	MaxFiles, MaxFileSize int64
 }
 
 // transactionView is a spending with the avatar of who recorded it.
@@ -206,13 +211,19 @@ func (s *Server) createCard(w http.ResponseWriter, r *http.Request) {
 
 // card serves GET /cards/{id}.
 func (s *Server) card(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	user := userFrom(ctx)
 	c, ok := s.readCard(w, r)
 	if !ok {
 		return
 	}
-	page := cardPage{Card: s.newCardView(c)}
+	s.renderCard(w, r, http.StatusOK, c, "")
+}
+
+// renderCard renders the page of a card, with the catalog key of a refused
+// upload.
+func (s *Server) renderCard(w http.ResponseWriter, r *http.Request, status int, c card.Card, fileError string) {
+	ctx := r.Context()
+	user := userFrom(ctx)
+	page := cardPage{Card: s.newCardView(c), FileError: fileError, MaxFiles: card.MaxFiles, MaxFileSize: card.MaxFileSize}
 	var err error
 	if c.HasNumber {
 		if page.Duplicates, err = s.opts.Cards.Duplicates(ctx, user.ID, c.ID); err != nil {
@@ -244,7 +255,11 @@ func (s *Server) card(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	s.render(w, r, http.StatusOK, "card", page)
+	if page.Attachments, err = s.opts.Cards.Attachments(ctx, user.ID, c.ID); err != nil {
+		s.cardError(w, r, err)
+		return
+	}
+	s.render(w, r, status, "card", page)
 }
 
 // readCard reads the card of the {id} of the path, or answers the error.

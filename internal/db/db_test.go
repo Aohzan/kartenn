@@ -97,11 +97,11 @@ func TestMigrateCreatesTheSchemaOnce(t *testing.T) {
 		}
 		versions = append(versions, v)
 	}
-	if !slices.Equal(versions, []int{1, 2, 3, 4}) {
-		t.Fatalf("applied versions = %v, want [1 2 3 4]", versions)
+	if !slices.Equal(versions, []int{1, 2, 3, 4, 5}) {
+		t.Fatalf("applied versions = %v, want [1 2 3 4 5]", versions)
 	}
 
-	for _, table := range []string{"users", "sessions", "wallets", "wallet_members", "wallet_invites", "cards", "transactions"} {
+	for _, table := range []string{"users", "sessions", "wallets", "wallet_members", "wallet_invites", "cards", "transactions", "attachments"} {
 		var n int
 		if err := db.QueryRowContext(t.Context(),
 			"SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = $1", table).Scan(&n); err != nil {

@@ -390,6 +390,8 @@ type Store struct {
 	db   *sql.DB
 	keys *secret.Keyring
 	now  func() time.Time
+	// files is the directory of the attachments, "" without them.
+	files string
 }
 
 // NewStore returns a store on db. keys encrypts the codes: nil when
@@ -725,25 +727,35 @@ func (s *Store) SetArchived(ctx context.Context, userID, cardID int64, archived 
 
 // Delete deletes a card, for its creator or an owner of its wallet.
 func (s *Store) Delete(ctx context.Context, userID, cardID int64) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		c, err := s.get(ctx, tx, userID, cardID)
+	var files []int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		c, err := s.lockCard(ctx, tx, userID, cardID)
 		if err != nil {
 			return err
 		}
 		if !c.CanDelete {
 			return ErrNotAllowed
 		}
+		// The rows of the attachments go with the card; their files after
+		// the commit.
+		if files, err = attachmentIDs(ctx, tx, "SELECT id FROM attachments WHERE card_id = $1", cardID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM cards WHERE id = $1", cardID); err != nil {
 			return fmt.Errorf("delete card: %w", err)
 		}
 		return nil
 	})
+	if err == nil {
+		s.removeFiles(ctx, files...)
+	}
+	return err
 }
 
 // CheckKeys checks at startup that the keyring opens every card: without a
-// key, that there are no cards; with one, that no code was sealed by a key
-// it does not hold. It returns how many codes an older key sealed, which
-// rotate-key seals again.
+// key, that there are no cards; with one, that no code nor attachment was
+// sealed by a key it does not hold. It returns how many codes and files
+// an older key sealed, which rotate-key seals again.
 func (s *Store) CheckKeys(ctx context.Context) (stale int, err error) {
 	if s.keys == nil {
 		var cards bool
@@ -756,7 +768,7 @@ func (s *Store) CheckKeys(ctx context.Context) (stale int, err error) {
 		return 0, nil
 	}
 	unknown := map[secret.ID]bool{}
-	err = s.eachCode(ctx, s.db, func(_ int64, _ string, enc []byte) error {
+	check := func(enc []byte) {
 		id, _ := secret.KeyOf(enc)
 		switch {
 		case !s.keys.Knows(id):
@@ -764,9 +776,19 @@ func (s *Store) CheckKeys(ctx context.Context) (stale int, err error) {
 		case id != s.keys.Current():
 			stale++
 		}
+	}
+	err = s.eachCode(ctx, s.db, func(_ int64, _ string, enc []byte) error {
+		check(enc)
 		return nil
 	})
 	if err != nil {
+		return 0, err
+	}
+	// The attachments are read whole: a few files of at most MaxFileSize.
+	if err := s.eachFile(ctx, func(_ int64, sealed []byte) error {
+		check(sealed)
+		return nil
+	}); err != nil {
 		return 0, err
 	}
 	if len(unknown) > 0 {

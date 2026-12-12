@@ -87,7 +87,7 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	cards := card.NewStore(database, keys, nil)
+	cards := card.NewStore(database, keys, nil).WithFiles(attachmentsDir(cfg))
 	stale, err := cards.CheckKeys(ctx)
 	if err != nil {
 		return err
@@ -96,7 +96,12 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 	case keys == nil:
 		slog.Warn("KARTENN_ENCRYPTION_KEY is not set: cards cannot be created")
 	case stale > 0:
-		slog.Warn("card codes are sealed by an old key: run kartenn rotate-key", "codes", stale)
+		slog.Warn("card codes or attachments are sealed by an old key: run kartenn rotate-key", "count", stale)
+	}
+	if swept, err := cards.SweepFiles(ctx); err != nil {
+		return err
+	} else if swept > 0 {
+		slog.Info("stray attachment files removed", "count", swept)
 	}
 	bundle, err := i18n.Load()
 	if err != nil {
@@ -188,13 +193,18 @@ func rotateKey(ctx context.Context, cfg config.Config, stdout io.Writer) (err er
 	if err != nil {
 		return err
 	}
-	r, err := card.NewStore(database, keys, nil).RotateKey(ctx)
+	r, err := card.NewStore(database, keys, nil).WithFiles(attachmentsDir(cfg)).RotateKey(ctx)
 	if err != nil {
 		return fmt.Errorf("rotate-key: %w", err)
 	}
-	_, err = fmt.Fprintf(stdout, "Key %s: codes sealed again: %d, number HMACs computed again: %d.\n"+
-		"KARTENN_ENCRYPTION_OLD_KEYS may now be removed.\n", keys.Current(), r.Codes, r.Numbers)
+	_, err = fmt.Fprintf(stdout, "Key %s: codes sealed again: %d, number HMACs computed again: %d, attachments sealed again: %d.\n"+
+		"KARTENN_ENCRYPTION_OLD_KEYS may now be removed.\n", keys.Current(), r.Codes, r.Numbers, r.Files)
 	return err
+}
+
+// attachmentsDir is the directory of the attachments of the cards.
+func attachmentsDir(cfg config.Config) string {
+	return filepath.Join(cfg.DataDir, "attachments")
 }
 
 // keyring returns the keys of the card codes, nil without
