@@ -25,8 +25,11 @@ description = "Run every linter on the whole repository"
 run = "prek run --all-files"
 
 [tasks.test]
-description = "Run the Go tests with the race detector"
-run = "go test -race ./..."
+description = "Run the Go tests with the race detector, and the JavaScript tests"
+run = [
+  "go test -race ./...",
+  "node --test internal/web/jstest/",
+]
 
 [tasks.oidc]
 description = "Start Dex, the OIDC provider of local development, on http://localhost:5556/dex"

@@ -36,6 +36,7 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
 | `internal/web/` | Routes, security headers, web app manifest, service worker and offline page (`pwa.go`, `sw.js`), offline copy of the cards (`snapshot.go`), settings page (`settings.go`), login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it but for the offline features; `pwa.js`, `snapshot.js`, `offline.js` and `settings.js` are ES modules) |
+| `internal/web/jstest/` | `node --test` of `static/js/snapshot.js` and of `sw.js` (run in a `node:vm` context), browser APIs replaced by small fakes: no npm dependency, no DOM. `TestScriptsFindTheirElements` checks that the data attributes the page scripts look for are in their pages |
 | `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`); `icons/` draws the PNG icons of the manifest from the mark of `favicon.svg` (`mise run icons`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
@@ -256,8 +257,10 @@ Tools come from `mise.toml` (no version younger than 7 days).
 - `mise run install`: npm tooling, Go modules, git hooks (pre-commit and
   commit-msg).
 - `mise run lint`: prek (pre-commit-hooks, codespell, yamllint, markdownlint,
-  zizmor, committed, golangci-lint, Go tests).
-- `mise run test`: `go test -race ./...`. `mise run dev`: local server on
+  zizmor, committed, golangci-lint, Go tests, JavaScript tests).
+- `mise run test`: `go test -race ./...`, then `node --test
+  internal/web/jstest/` (the CI runs the latter in its lint job).
+  `mise run dev`: local server on
   <http://localhost:8080>, after `mise run oidc` has started Dex
   (`mise run oidc:stop` stops it). `mise run image`: local image
   (`mise.local.toml` sets `DOCKER_HOST` for Podman, also for Dex).
