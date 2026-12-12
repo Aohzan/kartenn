@@ -12,7 +12,40 @@ import (
 // goSteps are the parts of migrations that SQL cannot do, by version: each
 // runs in the transaction of its migration, after its SQL.
 var goSteps = map[int]func(context.Context, *sql.Tx) error{
-	6: brandsFromCards,
+	6:  brandsFromCards,
+	14: hashLogos,
+}
+
+// hashLogos fills brands.logo_hash for the logos stored before it.
+func hashLogos(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, logo FROM brands WHERE logo IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	hashes := map[int64]string{}
+	for rows.Next() {
+		var (
+			id   int64
+			logo []byte
+		)
+		if err := rows.Scan(&id, &logo); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		hashes[id] = naming.LogoHash(logo)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, hash := range hashes {
+		if _, err := tx.ExecContext(ctx, `UPDATE brands SET logo_hash = $1 WHERE id = $2`, hash, id); err != nil {
+			return fmt.Errorf("hash the logo of brand %d: %w", id, err)
+		}
+	}
+	return nil
 }
 
 // brandsFromCards creates a brand per naming.Key of the cards' free-text

@@ -437,8 +437,8 @@ func change[T comparable](before, after T) string {
 	return fmt.Sprintf("%v -> %v", before, after)
 }
 
-// logo serves GET /brands/{id}/logo?v=<version>: kept in the cache while
-// the version is the brand's.
+// logo serves GET /brands/{id}/logo?v=<hash>: kept in the cache when the
+// hash is the logo's (logoURL).
 func (s *Server) logo(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(r.PathValue("id"))
 	if !ok {
@@ -453,7 +453,7 @@ func (s *Server) logo(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", b.LogoType)
 	h.Set("Content-Length", strconv.Itoa(len(data)))
-	if r.URL.Query().Get("v") == strconv.Itoa(b.Version) {
+	if r.URL.Query().Get("v") == b.LogoHash {
 		h.Set("Cache-Control", "private, max-age=31536000, immutable")
 	} else {
 		h.Set("Cache-Control", "private, no-cache")
@@ -486,8 +486,8 @@ func brandPath(id int64) string {
 	return fmt.Sprintf("/brands/%d", id)
 }
 
-// logoURL is the URL of the logo of a brand at a version, kept in the
-// cache until the brand changes.
-func logoURL(id int64, version int) string {
-	return fmt.Sprintf("/brands/%d/logo?v=%d", id, version)
+// logoURL is the URL of a brand's logo of a hash (naming.LogoHash): kept
+// in the browsers' caches, a URL names one image only.
+func logoURL(id int64, hash string) string {
+	return fmt.Sprintf("/brands/%d/logo?v=%s", id, hash)
 }

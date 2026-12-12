@@ -28,7 +28,7 @@ cards from confirmation emails. Status: early development, nothing released.
 | `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `rotate-key` (seals the codes and the push keys again with `KARTENN_ENCRYPTION_KEY`, opening them with `KARTENN_ENCRYPTION_OLD_KEYS`), `version` |
 | `internal/config/` | `KARTENN_*` environment variables, validated at startup |
 | `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql`, with the Go steps SQL cannot do (`steps.go`, run in the migration's transaction after its SQL) |
-| `internal/naming/` | `Key`, the identity of a brand or provider name (NFC, Unicode lower case, inner spaces collapsed), and the default colors; a leaf package, used by the migrations |
+| `internal/naming/` | `Key`, the identity of a brand or provider name (NFC, Unicode lower case, inner spaces collapsed), the default colors and `LogoHash`, the name of a logo's content in its URL; a leaf package, used by the migrations |
 | `internal/auth/` | OIDC login (`oidc.go`: discovery on first use, PKCE, state, nonce) and the users and sessions in the database (`store.go`); `authtest/` serves a fake provider for the tests |
 | `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then the `kartenn_lang` cookie (the choice of a browser without session), then `Accept-Language`, then French; the switch of the footer (`POST /language`, `language.go`) sets both, or clears both (`users.locale` NULL) for the browser's language, each catalog naming itself in `language.name`. `{{.L.N "key" n}}` picks `key.one` or `key.other`, `{{.L.Date (local t)}}` formats with `format.date` in `KARTENN_TIMEZONE` |
 | `internal/wallet/` | Wallets, members and invite links (`Store`); every method takes the acting user and checks the membership in its transaction. `Lock` and `RoleIn` let other stores do the same |
@@ -108,12 +108,16 @@ cards from confirmation emails. Status: early development, nothing released.
   `version` and lock the row. Logos are PNG or JPEG sniffed from the
   content (no SVG; no WebP, which the standard library does not decode),
   decoded whole, at most `catalog.MaxLogoSize` and `catalog.MaxLogoSide`
-  pixels per side, served `private` and `immutable` under `?v=<version>`.
-  Deleting a logo asks first (`confirm.html`). A card shows its brand's
-  logo (`card.Card.BrandLogo`, the brand's version when it has one;
-  `cardView.LogoURL`) on the home stack, its hero and the offline views,
-  in a white `logo-chip` whatever the brand color, with `width` and
-  `height` (lazy in lists), its alt the brand's name; the name stays
+  pixels per side, served `private` and `immutable` under `?v=<hash>`
+  (`logoURL`, template function `logo`): `brands.logo_hash`, the
+  `naming.LogoHash` of the content, set with the logo. Never the brand's
+  version in that URL: SQLite gives a deleted brand's id again and the
+  version starts again at 1, so a cache kept a year would show the old
+  logo. Deleting a logo asks first (`confirm.html`). A card shows its
+  brand's logo (`card.Card.BrandLogo`, the logo's hash, empty without
+  one; `cardView.LogoURL`) on the home stack, its hero and the offline
+  views, in a white `logo-chip` whatever the brand color, with `width`
+  and `height` (lazy in lists), its alt the brand's name; the name stays
   visible next to it, `aria-hidden` so that it is said once. The `img`
   names the name's element in `data-logo`: when the logo does not load,
   `js/copy.js` removes the chip and reads the name again (`logoChip` does
@@ -261,7 +265,7 @@ cards from confirmation emails. Status: early development, nothing released.
   per device and user (localStorage, off by default), it holds the active
   cards (not archived, expired, spent nor used, with a code) with their
   codes, unencrypted, in IndexedDB, and their barcode images and brand
-  logos (`logoOf`, `/brands/{id}/logo?v=<version>` only, at most
+  logos (`logoOf`, `/brands/{id}/logo?v=<hash>` only, at most
   `MAX_LOGOS`; a logo that fails to be fetched or stored is left out, a
   barcode fails the refresh) in the Cache Storage `kartenn-snapshot`,
   which the service worker serves without network, behind a 502, 503 or

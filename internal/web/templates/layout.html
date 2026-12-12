@@ -63,4 +63,4 @@
 {{/* The terms of an offer: {{template "offer-meta" (args "L" $.L "Offer" .)}}. */}}
 {{define "offer-meta"}}{{.L.T "offers.checked" (.L.Date .Offer.CheckedOn)}}{{if .Offer.Fee}} · {{.L.T "offers.fee" (.L.Money .Offer.Fee)}}{{end}}{{if and .Offer.MinAmount .Offer.MaxAmount}} · {{.L.T "offers.between" (.L.Money .Offer.MinAmount) (.L.Money .Offer.MaxAmount)}}{{else if .Offer.MinAmount}} · {{.L.T "offers.from" (.L.Money .Offer.MinAmount)}}{{else if .Offer.MaxAmount}} · {{.L.T "offers.up_to" (.L.Money .Offer.MaxAmount)}}{{end}}{{end}}
 {{/* The logo of a brand, or its monogram, in its color. */}}
-{{define "brand-tile"}}<span class="brand-tile {{brand .ID}}" aria-hidden="true">{{if .HasLogo}}<img src="/brands/{{.ID}}/logo?v={{.Version}}" alt="" width="42" height="42">{{else}}{{monogram .Name}}{{end}}</span>{{end}}
+{{define "brand-tile"}}<span class="brand-tile {{brand .ID}}" aria-hidden="true">{{if .HasLogo}}<img src="{{logo .ID .LogoHash}}" alt="" width="42" height="42">{{else}}{{monogram .Name}}{{end}}</span>{{end}}

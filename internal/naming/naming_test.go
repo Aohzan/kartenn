@@ -21,3 +21,10 @@ func TestDefaultColor(t *testing.T) {
 		t.Error("the color depends on the case or the spaces")
 	}
 }
+
+func TestLogoHash(t *testing.T) {
+	a, b := LogoHash([]byte("logo a")), LogoHash([]byte("logo b"))
+	if len(a) != 16 || a == b || a != LogoHash([]byte("logo a")) {
+		t.Errorf("LogoHash: %q, %q", a, b)
+	}
+}

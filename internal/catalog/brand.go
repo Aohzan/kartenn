@@ -52,8 +52,10 @@ type Brand struct {
 	Color string
 	// BarcodeFormat is the format the card form proposes for the brand.
 	BarcodeFormat barcode.Format
-	// LogoType is the media type of the logo, empty without one.
+	// LogoType is the media type of the logo, empty without one; LogoHash
+	// names its content in its URL (naming.LogoHash).
 	LogoType  string
+	LogoHash  string
 	Version   int
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -136,7 +138,7 @@ func OnColor(color string) string {
 	return Ink
 }
 
-const brandColumns = "id, name, color, barcode_format, logo_type, version, created_at, updated_at"
+const brandColumns = "id, name, color, barcode_format, logo_type, logo_hash, version, created_at, updated_at"
 
 // scanBrand scans the brandColumns, then the extra columns into extra.
 func scanBrand(row interface{ Scan(...any) error }, extra ...any) (Brand, error) {
@@ -144,7 +146,7 @@ func scanBrand(row interface{ Scan(...any) error }, extra ...any) (Brand, error)
 		b      Brand
 		format string
 	)
-	err := row.Scan(append([]any{&b.ID, &b.Name, &b.Color, &format, &b.LogoType, &b.Version, &b.CreatedAt, &b.UpdatedAt}, extra...)...)
+	err := row.Scan(append([]any{&b.ID, &b.Name, &b.Color, &format, &b.LogoType, &b.LogoHash, &b.Version, &b.CreatedAt, &b.UpdatedAt}, extra...)...)
 	b.BarcodeFormat = barcode.Format(format)
 	return b, err
 }
@@ -346,9 +348,13 @@ func (s *Store) DeleteLogo(ctx context.Context, userID, id int64, version int) e
 // setLogo sets the logo of a brand at version, any when 0.
 func (s *Store) setLogo(ctx context.Context, userID, id int64, version int, kind string, data []byte) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE brands SET logo = $1, logo_type = $2, implicit = FALSE,
-    version = version + 1, updated_by = $3, updated_at = $4
-WHERE id = $5 AND ($6 = 0 OR version = $6)`, data, kind, userID, s.now().UTC(), id, version)
+		hash := ""
+		if data != nil {
+			hash = naming.LogoHash(data)
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE brands SET logo = $1, logo_type = $2, logo_hash = $3, implicit = FALSE,
+    version = version + 1, updated_by = $4, updated_at = $5
+WHERE id = $6 AND ($7 = 0 OR version = $7)`, data, kind, hash, userID, s.now().UTC(), id, version)
 		if err != nil {
 			return fmt.Errorf("set logo: %w", err)
 		}

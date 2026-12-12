@@ -131,9 +131,9 @@ type Card struct {
 	// BrandID is the card's brand, Brand its name.
 	BrandID int64
 	Brand   string
-	// BrandLogo is the version of the brand when it has a logo, which the
-	// URL of the logo carries; 0 without a logo.
-	BrandLogo int
+	// BrandLogo is the hash of the brand's logo, which its URL carries
+	// (naming.LogoHash); empty without a logo.
+	BrandLogo string
 	// ProviderID is the provider the card was bought from, 0 when unknown;
 	// ProviderName its name.
 	ProviderID   int64
@@ -651,7 +651,7 @@ type Filter struct {
 // the membership m of the user in the card's wallet w, its brand b and its
 // provider pr.
 const cardColumns = `c.id, c.wallet_id, w.name, w.personal, c.kind, c.brand_id, b.name,
-    CASE WHEN b.logo_type <> '' THEN b.version ELSE 0 END,
+    b.logo_hash,
     coalesce(c.provider_id, 0), coalesce(pr.name, ''), c.label,
     coalesce(c.face_value, 0), c.price_paid, c.currency, c.expires_on, c.number_last4,
     c.number_enc IS NOT NULL, c.pin_enc IS NOT NULL, c.barcode_format, c.notes, c.archived_at,
