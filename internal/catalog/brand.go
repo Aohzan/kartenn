@@ -245,15 +245,18 @@ func lockBrand(ctx context.Context, tx *sql.Tx, id int64) (Brand, error) {
 type BrandUse struct {
 	// Cards counts the cards of the brand, in every wallet of the instance.
 	Cards int
+	// Offers counts the offers on the brand.
+	Offers int
 }
 
 // InUse tells whether the brand cannot be deleted.
-func (u BrandUse) InUse() bool { return u.Cards > 0 }
+func (u BrandUse) InUse() bool { return u.Cards > 0 || u.Offers > 0 }
 
 // BrandUse counts what refers to a brand.
 func (s *Store) BrandUse(ctx context.Context, id int64) (BrandUse, error) {
 	var u BrandUse
-	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM cards WHERE brand_id = $1", id).Scan(&u.Cards)
+	err := s.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM cards WHERE brand_id = $1),
+    (SELECT count(*) FROM offers WHERE brand_id = $1)`, id).Scan(&u.Cards, &u.Offers)
 	if err != nil {
 		return BrandUse{}, fmt.Errorf("count the use of brand: %w", err)
 	}
@@ -268,11 +271,9 @@ func (s *Store) DeleteBrand(ctx context.Context, id int64) (Brand, error) {
 		if old, err = lockBrand(ctx, tx, id); err != nil {
 			return err
 		}
-		var used bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM cards WHERE brand_id = $1)", id).Scan(&used); err != nil {
+		if used, err := inUse(ctx, tx, id, "brand_id", "cards", "offers"); err != nil {
 			return fmt.Errorf("delete brand: %w", err)
-		}
-		if used {
+		} else if used {
 			return ErrInUse
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM brands WHERE id = $1", id); err != nil {
@@ -294,7 +295,8 @@ func DropImplicitBrand(ctx context.Context, tx *sql.Tx, id int64) (bool, error) 
 		return false, err
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM brands WHERE id = $1 AND implicit AND logo IS NULL
-    AND NOT EXISTS (SELECT 1 FROM cards WHERE brand_id = $1)`, id)
+    AND NOT EXISTS (SELECT 1 FROM cards WHERE brand_id = $1)
+    AND NOT EXISTS (SELECT 1 FROM offers WHERE brand_id = $1)`, id)
 	if err != nil {
 		return false, fmt.Errorf("drop implicit brand: %w", err)
 	}

@@ -6,6 +6,7 @@
 <a class="round-button" href="/brands/new" aria-label="{{.L.T "brands.new.title"}}" title="{{.L.T "brands.new.title"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
 </div>
 <p class="lead">{{.L.T "brands.lead"}}</p>
+{{template "catalog-tabs" .}}
 {{with .Data.Brands}}<ul class="catalog-list">
 {{range .}}<li><a class="catalog-row" href="/brands/{{.ID}}">
 {{template "brand-tile" .}}

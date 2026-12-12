@@ -15,6 +15,19 @@
 <div class="card-actions">
 <a class="action-main" href="/cards/new?brand={{$b.ID}}">{{.L.T "brands.add_card"}}</a>
 </div>
+<h2 class="history-title">{{.L.T "offers.title"}}</h2>
+{{with .Data.Offers}}<ul class="catalog-list">
+{{range .}}<li><a class="catalog-row" href="/offers/{{.ID}}/edit" aria-label="{{$.L.T "offers.edit.label" .ProviderName $b.Name}}">
+<span class="catalog-row-text">
+<span class="catalog-row-name">{{.ProviderName}}</span>
+<span class="catalog-row-meta">{{template "offer-meta" (args "L" $.L "Offer" .)}}</span>
+{{with .Notes}}<span class="catalog-row-meta">{{.}}</span>{{end}}
+</span>
+<span class="offer-discount amount">{{$.L.T "offers.discount" ($.L.Percent .Discount)}}</span>
+</a></li>
+{{end}}</ul>
+{{else}}<p class="field-hint">{{.L.T "offers.none.brand"}}</p>{{end}}
+<a class="button-ghost" href="/offers/new?brand={{$b.ID}}">{{.L.T "offers.new.title"}}</a>
 <h2 class="history-title">{{.L.T "brands.logo"}}</h2>
 {{if $b.HasLogo}}<a class="button-ghost" href="/brands/{{$b.ID}}/logo/delete">{{.L.T "brands.logo.delete"}}</a>{{end}}
 <form class="file-form" method="post" action="/brands/{{$b.ID}}/logo" enctype="multipart/form-data">
@@ -24,7 +37,7 @@
 <button class="button" type="submit">{{.L.T "brands.logo.upload"}}</button>
 </form>
 <p class="card-meta">{{.L.T "brands.shared"}}</p>
-{{if .Data.Use.InUse}}<p class="card-meta">{{.L.N "brands.use.cards" .Data.Use.Cards}} {{.L.T "brands.use.kept"}}</p>
+{{if .Data.Use.InUse}}<p class="card-meta">{{with .Data.Use.Cards}}{{$.L.N "brands.use.cards" .}} {{end}}{{with .Data.Use.Offers}}{{$.L.N "brands.use.offers" .}} {{end}}{{.L.T "brands.use.kept"}}</p>
 {{else}}<div class="card-links">
 <form method="post" action="/brands/{{$b.ID}}/delete"><button class="button-ghost" type="submit">{{.L.T "brands.delete"}}</button></form>
 </div>{{end}}

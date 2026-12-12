@@ -1,6 +1,7 @@
 // Package catalog keeps the reference data shared by the whole instance:
-// the brands of the cards. Any logged in user reads and edits them; the web
-// layer logs every change with the user's id.
+// the brands of the cards, the providers that sell them at a discount and
+// their offers, entered by hand. Any logged in user reads and edits them;
+// the web layer logs every change with the user's id.
 //
 // Names are unique whatever their case, as the database's lower() folds
 // them: ASCII letters only on SQLite.
@@ -20,12 +21,12 @@ import (
 const MaxName = 50
 
 var (
-	// ErrNotFound means that the brand does not exist.
+	// ErrNotFound means that the brand, provider or offer does not exist.
 	ErrNotFound = errors.New("not found")
-	// ErrConflict means that the brand changed since the form was opened.
+	// ErrConflict means that it changed since the form was opened.
 	ErrConflict = errors.New("changed meanwhile")
-	// ErrInUse means that cards still refer to the brand, which is
-	// therefore not deleted.
+	// ErrInUse means that cards or offers still refer to the brand or the
+	// provider, which is therefore not deleted.
 	ErrInUse = errors.New("still in use")
 )
 
@@ -54,6 +55,19 @@ func (inv Invalid) orNil() error {
 func CleanName(s string) (string, bool) {
 	s, ok := cleanText(s, MaxName)
 	return s, ok && s != ""
+}
+
+// inUse tells whether a row of one of the tables refers to the id in its
+// column, after the lock of the row of id.
+func inUse(ctx context.Context, tx *sql.Tx, id int64, column string, tables ...string) (bool, error) {
+	for _, table := range tables {
+		var used bool
+		query := "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE " + column + " = $1)" //nolint:gosec // G202: known names
+		if err := tx.QueryRowContext(ctx, query, id).Scan(&used); err != nil || used {
+			return used, err
+		}
+	}
+	return false, nil
 }
 
 // cleanText trims a one-line text and checks it: at most max characters,

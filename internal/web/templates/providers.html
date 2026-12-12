@@ -1,0 +1,25 @@
+{{define "title"}}{{.L.T "providers.page_title"}}{{end}}
+{{define "main"}}
+<section class="catalog">
+<div class="page-head">
+<h1 class="page-title">{{.L.T "brands.title"}}</h1>
+<a class="round-button" href="/providers/new" aria-label="{{.L.T "providers.new.title"}}" title="{{.L.T "providers.new.title"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+</div>
+<p class="lead">{{.L.T "providers.lead"}}</p>
+{{template "catalog-tabs" .}}
+{{with .Data.Providers}}<ul class="catalog-list">
+{{range .}}<li><a class="catalog-row" href="/providers/{{.ID}}">
+<span class="catalog-row-text">
+<span class="catalog-row-name">{{.Name}}</span>
+<span class="catalog-row-meta">{{$.L.N "providers.offers" .Offers}}{{with .Fees}} · {{.}}{{end}}</span>
+{{with .Limits}}<span class="catalog-row-meta">{{.}}</span>{{end}}
+</span>
+<svg class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+</a></li>
+{{end}}</ul>
+{{else}}<div class="empty-stack">
+<p class="empty-text">{{.L.T "providers.empty"}}</p>
+<a class="button" href="/providers/new">{{.L.T "providers.new.title"}}</a>
+</div>{{end}}
+</section>
+{{end}}

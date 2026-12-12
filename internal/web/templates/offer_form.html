@@ -1,0 +1,68 @@
+{{define "title"}}{{if .Data.Offer}}{{.L.T "offers.edit.page_title"}}{{else}}{{.L.T "offers.new.page_title"}}{{end}}{{end}}
+{{define "main"}}{{$f := .Data.Fields}}{{$e := .Data.Errors}}
+<section class="form-page">
+<div class="page-head">
+<a class="round-button" href="{{.Data.BackPath}}" aria-label="{{.L.T "common.cancel"}}" title="{{.L.T "common.cancel"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+<h1 class="form-title">{{if .Data.Offer}}{{.L.T "offers.edit.title"}}{{else}}{{.L.T "offers.new.title"}}{{end}}</h1>
+</div>
+{{if not .Data.Providers}}<p class="alert" role="alert">{{.L.T "offers.no_provider"}} <a href="/providers/new">{{.L.T "providers.new.title"}}</a></p>
+{{else if not .Data.Brands}}<p class="alert" role="alert">{{.L.T "offers.no_brand"}} <a href="/brands/new">{{.L.T "brands.new.title"}}</a></p>
+{{else}}
+{{if .Data.Conflict}}<p class="alert" role="alert">{{.L.T "offers.conflict"}}</p>
+{{else if $e}}<p class="alert" role="alert">{{.L.T "cards.invalid"}}</p>{{end}}
+<p class="lead">{{.L.T "offers.lead"}}</p>
+<form class="form" method="post" action="{{with .Data.Offer}}/offers/{{.ID}}{{else}}/offers{{end}}">
+{{if .Data.Offer}}<input type="hidden" name="version" value="{{$f.Version}}">{{end}}
+<input type="hidden" name="back" value="{{$f.Back}}">
+<label class="field-label" for="brand">{{.L.T "offers.field.brand"}}</label>
+<select class="field" id="brand" name="brand" required{{with index $e "brand"}} aria-invalid="true" aria-describedby="brand-error"{{end}}>
+<option value="">{{.L.T "offers.field.choose"}}</option>
+{{range .Data.Brands}}<option value="{{.ID}}"{{if eq (printf "%d" .ID) $f.Brand}} selected{{end}}>{{.Name}}</option>
+{{end}}</select>
+{{with index $e "brand"}}<p class="field-error" id="brand-error">{{$.L.T .}}</p>{{end}}
+<label class="field-label" for="provider">{{.L.T "offers.field.provider"}}</label>
+<select class="field" id="provider" name="provider" required{{with index $e "provider"}} aria-invalid="true" aria-describedby="provider-error"{{end}}>
+<option value="">{{.L.T "offers.field.choose"}}</option>
+{{range .Data.Providers}}<option value="{{.ID}}"{{if eq (printf "%d" .ID) $f.Provider}} selected{{end}}>{{.Name}}</option>
+{{end}}</select>
+{{with index $e "provider"}}<p class="field-error" id="provider-error">{{$.L.T .}}</p>{{end}}
+<div class="field-row">
+<div class="field-cell">
+<label class="field-label" for="discount">{{.L.T "offers.field.discount"}}</label>
+<input class="field amount-field" id="discount" name="discount" type="text" inputmode="decimal" required value="{{$f.Discount}}" autocomplete="off" placeholder="8"{{with index $e "discount"}} aria-invalid="true" aria-describedby="discount-error"{{end}}>
+</div>
+<div class="field-cell">
+<label class="field-label" for="fee">{{.L.T "offers.field.fee"}}</label>
+<input class="field amount-field" id="fee" name="fee" type="text" inputmode="decimal" value="{{$f.Fee}}" autocomplete="off" placeholder="0"{{with index $e "fee"}} aria-invalid="true" aria-describedby="fee-error"{{end}}>
+</div>
+</div>
+{{with index $e "discount"}}<p class="field-error" id="discount-error">{{$.L.T .}}</p>{{end}}
+{{with index $e "fee"}}<p class="field-error" id="fee-error">{{$.L.T .}}</p>{{end}}
+<div class="field-row">
+<div class="field-cell">
+<label class="field-label" for="min_amount">{{.L.T "offers.field.min_amount"}}</label>
+<input class="field amount-field" id="min_amount" name="min_amount" type="text" inputmode="decimal" value="{{$f.MinAmount}}" autocomplete="off"{{with index $e "min_amount"}} aria-invalid="true" aria-describedby="min_amount-error"{{end}}>
+</div>
+<div class="field-cell">
+<label class="field-label" for="max_amount">{{.L.T "offers.field.max_amount"}}</label>
+<input class="field amount-field" id="max_amount" name="max_amount" type="text" inputmode="decimal" value="{{$f.MaxAmount}}" autocomplete="off"{{with index $e "max_amount"}} aria-invalid="true" aria-describedby="max_amount-error"{{end}}>
+</div>
+</div>
+{{with index $e "min_amount"}}<p class="field-error" id="min_amount-error">{{$.L.T .}}</p>{{end}}
+{{with index $e "max_amount"}}<p class="field-error" id="max_amount-error">{{$.L.T .}}</p>{{end}}
+<p class="field-hint">{{.L.T "offers.field.amounts.hint"}}</p>
+<label class="field-label" for="checked_on">{{.L.T "offers.field.checked_on"}}</label>
+<input class="field" id="checked_on" name="checked_on" type="date" required value="{{$f.CheckedOn}}"{{with index $e "checked_on"}} aria-invalid="true" aria-describedby="checked_on-error"{{end}}>
+{{with index $e "checked_on"}}<p class="field-error" id="checked_on-error">{{$.L.T .}}</p>{{end}}
+<label class="field-label" for="notes">{{.L.T "offers.field.notes"}}</label>
+<input class="field" id="notes" name="notes" type="text" maxlength="200" value="{{$f.Notes}}" autocomplete="off"{{with index $e "notes"}} aria-invalid="true" aria-describedby="notes-error"{{end}}>
+{{with index $e "notes"}}<p class="field-error" id="notes-error">{{$.L.T .}}</p>{{end}}
+<div class="form-actions">
+<button class="button button-wide" type="submit">{{if .Data.Offer}}{{.L.T "offers.edit.submit"}}{{else}}{{.L.T "offers.new.submit"}}{{end}}</button>
+</div>
+</form>
+<p class="card-meta">{{.L.T "offers.shared"}}</p>
+{{with .Data.Offer}}<div class="card-links"><a class="button-ghost" href="/offers/{{.ID}}/delete{{if eq $f.Back "provider"}}?from=provider{{end}}">{{$.L.T "offers.delete"}}</a></div>{{end}}
+{{end}}
+</section>
+{{end}}

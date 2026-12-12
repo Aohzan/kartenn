@@ -47,7 +47,7 @@ type Options struct {
 	Wallets *wallet.Store
 	// Cards keeps the cards.
 	Cards *card.Store
-	// Catalog keeps the brands.
+	// Catalog keeps the brands, the providers and their offers.
 	Catalog *catalog.Store
 	// OIDC logs the users in.
 	OIDC *auth.OIDC
@@ -123,11 +123,30 @@ func New(opts Options) (*Server, error) {
 		"brand": brandClass,
 		// monogram stands for a brand without a logo.
 		"monogram": monogram,
+		// args passes several values to a template: {{template "x" (args
+		// "L" $.L "Offer" .)}}.
+		"args": templateArgs,
 	}
 	if s.pages, err = parsePages(embedded, funcs); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// templateArgs makes a map of its arguments, keys and values in turn.
+func templateArgs(kv ...any) (map[string]any, error) {
+	if len(kv)%2 != 0 {
+		return nil, errors.New("args: odd number of arguments")
+	}
+	m := make(map[string]any, len(kv)/2)
+	for i := 0; i < len(kv); i += 2 {
+		key, ok := kv[i].(string)
+		if !ok {
+			return nil, fmt.Errorf("args: key %v is not a string", kv[i])
+		}
+		m[key] = kv[i+1]
+	}
+	return m, nil
 }
 
 // parsePages parses templates/layout.html with each other template of the
@@ -213,6 +232,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /brands/{id}/logo", s.requireUser(s.setLogo))
 	mux.HandleFunc("GET /brands/{id}/logo/delete", s.requireUser(s.confirmDeleteLogo))
 	mux.HandleFunc("POST /brands/{id}/logo/delete", s.requireUser(s.deleteLogo))
+	mux.HandleFunc("GET /providers", s.requireUser(s.providers))
+	mux.HandleFunc("POST /providers", s.requireUser(s.createProvider))
+	mux.HandleFunc("GET /providers/new", s.requireUser(s.newProvider))
+	mux.HandleFunc("GET /providers/{id}", s.requireUser(s.provider))
+	mux.HandleFunc("POST /providers/{id}", s.requireUser(s.updateProvider))
+	mux.HandleFunc("GET /providers/{id}/edit", s.requireUser(s.editProvider))
+	mux.HandleFunc("POST /providers/{id}/delete", s.requireUser(s.deleteProvider))
+	mux.HandleFunc("POST /offers", s.requireUser(s.createOffer))
+	mux.HandleFunc("GET /offers/new", s.requireUser(s.newOffer))
+	mux.HandleFunc("POST /offers/{id}", s.requireUser(s.updateOffer))
+	mux.HandleFunc("GET /offers/{id}/edit", s.requireUser(s.editOffer))
+	mux.HandleFunc("GET /offers/{id}/delete", s.requireUser(s.confirmDeleteOffer))
+	mux.HandleFunc("POST /offers/{id}/delete", s.requireUser(s.deleteOffer))
 	mux.HandleFunc("GET /invites/{token}", s.requireUser(s.invite))
 	mux.HandleFunc("POST /invites/{token}", s.requireUser(s.joinWallet))
 
