@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0](https://github.com/Aohzan/kartenn/compare/v0.4.0...v0.5.0) (2026-12-12)
+
+### Features
+
+* attach PDF and images to cards ([fce54b2](https://github.com/Aohzan/kartenn/commit/fce54b2125455fd687596df5083e723bf5ef7e15))
+* gift cards, vouchers and loyalty cards in wallets ([5286db1](https://github.com/Aohzan/kartenn/commit/5286db16defca40738f0b218155f45c50d91d43c))
+* rotate the encryption key with kartenn rotate-key ([4fba81e](https://github.com/Aohzan/kartenn/commit/4fba81e4acd7ad030811f8704f974b9090f0ea18))
+* show cards at the checkout with their barcode ([affd6d7](https://github.com/Aohzan/kartenn/commit/affd6d779e3bab4f566deff4aa0d658def199f9a))
+* spend gift cards and use vouchers ([191baed](https://github.com/Aohzan/kartenn/commit/191baed65469d047f57e23d55b549e47fef1d139))
+
 ## [0.4.0](https://github.com/Aohzan/kartenn/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 ### Features
