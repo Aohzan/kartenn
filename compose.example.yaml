@@ -1,0 +1,77 @@
+# Kartenn behind a reverse proxy that serves https://kartenn.example.org.
+# Copy it as compose.yaml, write the secrets in .env next to it (see
+# env_file below), then run `docker compose up -d` (or `podman compose up
+# -d`). The README's "Self-hosting" section explains each step.
+name: kartenn
+
+services:
+  kartenn:
+    # Major tag: follows the releases without breaking changes. Pin a full
+    # version (such as 0.9.0) to upgrade only by hand.
+    image: ghcr.io/aohzan/kartenn:0
+    restart: unless-stopped
+    # The secrets, out of this file: create .env with `chmod 600` and keep it
+    # out of the backups of the host, with these two lines:
+    #   KARTENN_OIDC_CLIENT_SECRET=<the client secret of the provider>
+    #   KARTENN_ENCRYPTION_KEY=<output of `openssl rand -base64 32`>
+    # The encryption key encrypts the card codes, attachments and
+    # notification keys. Store it in a password manager too: losing it
+    # loses every code, and Kartenn refuses to start without it once cards
+    # exist.
+    env_file: .env
+    environment:
+      # Public URL of the instance, at the root of its host. https is
+      # required for the web app install, the notifications on iPhone and
+      # the Secure cookie.
+      KARTENN_BASE_URL: https://kartenn.example.org
+      # IANA time zone of the dates shown and of the expiry reminders (09:00).
+      KARTENN_TIMEZONE: Europe/Paris
+      # debug, info, warn or error.
+      KARTENN_LOG_LEVEL: info
+
+      # OpenID Connect provider: exactly the issuer of its
+      # /.well-known/openid-configuration. Register the redirect URI
+      # https://kartenn.example.org/auth/callback. The client secret is in
+      # .env.
+      KARTENN_OIDC_ISSUER: https://auth.example.org
+      KARTENN_OIDC_CLIENT_ID: kartenn
+      # Only for a provider without end_session_endpoint, such as Authelia:
+      # its logout page, back to Kartenn's login page.
+      # KARTENN_OIDC_LOGOUT_URL: https://auth.example.org/logout?rd=https%3A%2F%2Fkartenn.example.org%2Flogin
+
+      # Only during a key rotation, in .env: the previous keys,
+      # comma-separated, KARTENN_ENCRYPTION_OLD_KEYS.
+
+      # Keeps the Go heap under mem_limit: the runtime collects garbage
+      # harder near it instead of being killed.
+      GOMEMLIMIT: 200MiB
+    volumes:
+      # SQLite database (kartenn.db, with its -wal and -shm files) and
+      # encrypted attachments.
+      - kartenn-data:/data
+    ports:
+      # Reached only by a reverse proxy running on the host, which serves
+      # https. With a reverse proxy in a container, remove ports, put both
+      # containers on a shared network and proxy to http://kartenn:8080.
+      - "127.0.0.1:8080:8080"
+    # Podman drops the HEALTHCHECK of OCI images: declare it here. The image
+    # has no shell nor curl, the binary checks its own /healthz.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]
+      interval: 5m
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    read_only: true
+    tmpfs:
+      # Temporary files of SQLite (large sorts, VACUUM), counted in the
+      # memory of the container.
+      - /tmp:size=32m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+
+volumes:
+  kartenn-data:
