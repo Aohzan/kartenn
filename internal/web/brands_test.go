@@ -137,10 +137,10 @@ func TestBrandPages(t *testing.T) {
 	// A brand with cards stays; without, it goes.
 	card := alice.createCard(url.Values{"kind": {"loyalty"}, "brand": {"leroy merlin"}, "number": {"12345678"}, "wallet": {strconv.FormatInt(a.personalID(t, "Alice"), 10)}})
 	rec = bob.post(brandPath(id)+"/delete", nil)
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Des cartes portent encore cette enseigne") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Des cartes ou des offres portent encore cette enseigne") {
 		t.Errorf("delete a brand with cards: %d\n%s", rec.Code, rec.Body)
 	}
-	if page := bob.page(brandPath(id)); !strings.Contains(page, "Utilisée par 1 carte de l’instance.") ||
+	if page := bob.page(brandPath(id)); !strings.Contains(page, "1 carte de l’instance porte cette enseigne.") ||
 		strings.Contains(page, brandPath(id)+"/delete") {
 		t.Errorf("brand page of a brand with cards:\n%s", page)
 	}
@@ -221,7 +221,7 @@ func TestBrandRoutesNeedALogin(t *testing.T) {
 	routes := []cardRequest{
 		{http.MethodGet, "/brands.css"}, {http.MethodGet, "/brands"}, {http.MethodPost, "/brands"}, {http.MethodGet, "/brands/new"},
 		{http.MethodGet, p}, {http.MethodPost, p}, {http.MethodGet, p + "/edit"}, {http.MethodPost, p + "/delete"},
-		{http.MethodGet, p + "/logo"}, {http.MethodPost, p + "/logo"}, {http.MethodPost, p + "/logo/delete"},
+		{http.MethodGet, p + "/logo"}, {http.MethodPost, p + "/logo"}, {http.MethodGet, p + "/logo/delete"}, {http.MethodPost, p + "/logo/delete"},
 	}
 	anonymous := a.browser(t)
 	for _, r := range routes {

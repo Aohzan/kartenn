@@ -1,0 +1,30 @@
+{{define "title"}}{{if .Data.Provider}}{{.L.T "providers.edit.page_title"}}{{else}}{{.L.T "providers.new.page_title"}}{{end}}{{end}}
+{{define "main"}}{{$f := .Data.Fields}}{{$e := .Data.Errors}}
+<section class="form-page">
+<div class="page-head">
+<a class="round-button" href="{{with .Data.Provider}}/providers/{{.ID}}{{else}}/providers{{end}}" aria-label="{{.L.T "common.cancel"}}" title="{{.L.T "common.cancel"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+<h1 class="form-title">{{if .Data.Provider}}{{.L.T "providers.edit.title"}}{{else}}{{.L.T "providers.new.title"}}{{end}}</h1>
+</div>
+{{if .Data.Conflict}}<p class="alert" role="alert">{{.L.T "providers.conflict"}} <a href="/providers/{{.Data.Provider.ID}}">{{.L.T "providers.conflict.see"}}</a></p>
+{{else if $e}}<p class="alert" role="alert">{{.L.T "cards.invalid"}}</p>{{end}}
+<form class="form" method="post" action="{{with .Data.Provider}}/providers/{{.ID}}{{else}}/providers{{end}}">
+{{if .Data.Provider}}<input type="hidden" name="version" value="{{$f.Version}}">{{end}}
+<label class="field-label" for="name">{{.L.T "providers.field.name"}}</label>
+<input class="field" id="name" name="name" type="text" required maxlength="50" value="{{$f.Name}}" autocomplete="off"{{with index $e "name"}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+{{with index $e "name"}}<p class="field-error" id="name-error">{{$.L.T .}}</p>{{end}}
+<label class="field-label" for="url">{{.L.T "providers.field.url"}}</label>
+<input class="field" id="url" name="url" type="url" maxlength="200" value="{{$f.URL}}" autocomplete="off" placeholder="https://"{{with index $e "url"}} aria-invalid="true" aria-describedby="url-error"{{end}}>
+{{with index $e "url"}}<p class="field-error" id="url-error">{{$.L.T .}}</p>{{end}}
+<label class="field-label" for="fees">{{.L.T "providers.field.fees"}}</label>
+<input class="field" id="fees" name="fees" type="text" maxlength="200" value="{{$f.Fees}}" autocomplete="off" placeholder="{{.L.T "providers.field.fees.placeholder"}}"{{with index $e "fees"}} aria-invalid="true" aria-describedby="fees-error"{{end}}>
+{{with index $e "fees"}}<p class="field-error" id="fees-error">{{$.L.T .}}</p>{{end}}
+<label class="field-label" for="limits">{{.L.T "providers.field.limits"}}</label>
+<input class="field" id="limits" name="limits" type="text" maxlength="200" value="{{$f.Limits}}" autocomplete="off" placeholder="{{.L.T "providers.field.limits.placeholder"}}"{{with index $e "limits"}} aria-invalid="true" aria-describedby="limits-error"{{end}}>
+{{with index $e "limits"}}<p class="field-error" id="limits-error">{{$.L.T .}}</p>{{end}}
+<div class="form-actions">
+<button class="button button-wide" type="submit">{{if .Data.Provider}}{{.L.T "providers.edit.submit"}}{{else}}{{.L.T "providers.new.submit"}}{{end}}</button>
+</div>
+</form>
+<p class="card-meta">{{.L.T "providers.shared"}}</p>
+</section>
+{{end}}

@@ -25,7 +25,7 @@
 {{if .User}}
 <nav class="tabbar" aria-label="{{.L.T "nav.label"}}">
 <a class="tab" href="/"{{if or (eq .Page "home") (eq .Page "card") (eq .Page "card_delete") (eq .Page "card_spend")}} aria-current="page"{{end}}>{{.L.T "nav.cards"}}</a>
-<a class="tab" href="/brands"{{if or (eq .Page "brands") (eq .Page "brand") (eq .Page "brand_form")}} aria-current="page"{{end}}>{{.L.T "nav.brands"}}</a>
+<a class="tab" href="/brands"{{if or (eq .Page "brands") (eq .Page "brand") (eq .Page "brand_form") (eq .Page "providers") (eq .Page "provider") (eq .Page "provider_form") (eq .Page "offer_form")}} aria-current="page"{{end}}>{{.L.T "nav.brands"}}</a>
 <a class="tab" href="/wallets"{{if or (eq .Page "wallets") (eq .Page "wallet_new") (eq .Page "wallet_leave") (eq .Page "wallet_delete")}} aria-current="page"{{end}}>{{.L.T "nav.sharing"}}</a>
 <a class="tab-add" href="/cards/new" aria-label="{{.L.T "cards.new.title"}}" title="{{.L.T "cards.new.title"}}"{{if eq .Page "card_form"}} aria-current="page"{{end}}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
 </nav>
@@ -44,5 +44,12 @@
 </body>
 </html>
 {{end}}
+{{/* The tabs of the brand and provider lists. */}}
+{{define "catalog-tabs"}}<nav class="segmented-nav" aria-label="{{.L.T "catalog.tabs"}}">
+<a href="/brands"{{if eq .Page "brands"}} aria-current="page"{{end}}>{{.L.T "catalog.by_brand"}}</a>
+<a href="/providers"{{if eq .Page "providers"}} aria-current="page"{{end}}>{{.L.T "catalog.by_provider"}}</a>
+</nav>{{end}}
+{{/* The terms of an offer: {{template "offer-meta" (args "L" $.L "Offer" .)}}. */}}
+{{define "offer-meta"}}{{.L.T "offers.checked" (.L.Date .Offer.CheckedOn)}}{{if .Offer.Fee}} · {{.L.T "offers.fee" (.L.Money .Offer.Fee)}}{{end}}{{if and .Offer.MinAmount .Offer.MaxAmount}} · {{.L.T "offers.between" (.L.Money .Offer.MinAmount) (.L.Money .Offer.MaxAmount)}}{{else if .Offer.MinAmount}} · {{.L.T "offers.from" (.L.Money .Offer.MinAmount)}}{{else if .Offer.MaxAmount}} · {{.L.T "offers.up_to" (.L.Money .Offer.MaxAmount)}}{{end}}{{end}}
 {{/* The logo of a brand, or its monogram, in its color. */}}
 {{define "brand-tile"}}<span class="brand-tile {{brand .ID}}" aria-hidden="true">{{if .HasLogo}}<img src="/brands/{{.ID}}/logo?v={{.Version}}" alt="" width="42" height="42">{{else}}{{monogram .Name}}{{end}}</span>{{end}}

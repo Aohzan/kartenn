@@ -26,7 +26,8 @@ type brandsPage struct {
 type brandPage struct {
 	Brand catalog.Brand
 	// Use is what refers to the brand: it is deleted only without any.
-	Use catalog.BrandUse
+	Use    catalog.BrandUse
+	Offers []catalog.Offer
 	// Error is the catalog key of a refused action: a logo, a deletion.
 	Error string
 	// MaxLogoSize and MaxLogoSide bound the logos.
@@ -144,7 +145,12 @@ func (s *Server) renderBrand(w http.ResponseWriter, r *http.Request, status int,
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, status, "brand", brandPage{Brand: b, Use: use, Error: errKey,
+	offers, err := s.opts.Catalog.Offers(r.Context(), catalog.OfferFilter{BrandID: b.ID})
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, status, "brand", brandPage{Brand: b, Use: use, Offers: offers, Error: errKey,
 		MaxLogoSize: catalog.MaxLogoSize, MaxLogoSide: catalog.MaxLogoSide})
 }
 
@@ -224,10 +230,7 @@ func (s *Server) brandFormError(w http.ResponseWriter, r *http.Request, b *catal
 	var inv catalog.Invalid
 	switch {
 	case errors.As(err, &inv):
-		page.Errors = map[string]string{}
-		for field, problem := range inv {
-			page.Errors[field] = "brands.invalid." + problem
-		}
+		page.Errors = invalidFields("brands.invalid.", inv, nil)
 	case errors.Is(err, catalog.ErrConflict):
 		page.Conflict = true
 		status = http.StatusConflict

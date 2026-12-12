@@ -32,10 +32,10 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French. `{{.L.N "key" n}}` picks `key.one` or `key.other`, `{{.L.Date (local t)}}` formats with `format.date` in `KARTENN_TIMEZONE` |
 | `internal/wallet/` | Wallets, members and invite links (`Store`); every method takes the acting user and checks the membership in its transaction. `Lock` and `RoleIn` let other stores do the same |
 | `internal/card/` | Cards (`Store`), with the same membership checks: a non-member gets `ErrNotFound`. Codes sealed by `internal/secret`, never logged; spending (`spend.go`), attachments (`attachment.go`), key rotation (`rotate.go`) |
-| `internal/catalog/` | Instance-wide reference data, any logged in user edits it: brands (`brand.go`: color, default barcode format, logo in the database). `EnsureBrand` finds or creates a card's brand in the card's transaction |
+| `internal/catalog/` | Instance-wide reference data, any logged in user edits it: brands (`brand.go`: color, default barcode format, logo in the database), providers (`provider.go`) and their offers (`offer.go`, one per provider and brand). `EnsureBrand` finds or creates a card's brand in the card's transaction |
 | `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
-| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), `templates/` (`layout.html` with the shared `brand-tile`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it) |
+| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it) |
 | `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
@@ -103,6 +103,15 @@ cards from confirmation emails. Status: early development, nothing released.
   decoded whole, at most `catalog.MaxLogoSize` and `catalog.MaxLogoSide`
   pixels per side, served `private` and `immutable` under `?v=<version>`.
   Deleting a logo asks first (`confirm.html`).
+- Providers (name, site, fees and limits as free text) and offers are
+  shared the same way (`updated_by`, logs of old -> new values, provider
+  names unique by `naming.Key`). An offer's `checked_on` is at most
+  tomorrow in UTC; deleting an offer asks first. An offer is a provider's discount on a brand (in
+  thousandths, as `Card.Discount`), a fee per card, the face values sold
+  and the day it was last checked; `Offer.Price` is what a card costs with
+  it. A brand or a provider with offers is not deleted: the transactions
+  that add a reference lock the brand first, then the provider. Nothing
+  real is seeded: tests use generic examples.
 - A spending is a transaction (amount, day, note) of a gift card; one
   above the balance spends the balance, and the face value cannot go below
   what was spent. A voucher is marked used (`used_at`), and back. An

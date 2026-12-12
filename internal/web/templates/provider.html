@@ -1,0 +1,35 @@
+{{define "title"}}{{.L.T "providers.show.page_title" .Data.Provider.Name}}{{end}}
+{{define "main"}}{{$p := .Data.Provider}}
+<section class="catalog">
+<div class="page-head">
+<a class="round-button" href="/providers" aria-label="{{.L.T "providers.back"}}" title="{{.L.T "providers.back"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+<h1 class="page-title">{{$p.Name}}</h1>
+<a class="round-button" href="/providers/{{$p.ID}}/edit" aria-label="{{.L.T "providers.edit"}}" title="{{.L.T "providers.edit"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></a>
+</div>
+{{with .Data.Error}}<p class="alert" role="alert">{{$.L.T .}}</p>{{end}}
+<dl class="facts">
+{{with $p.URL}}<div><dt>{{$.L.T "providers.field.url"}}</dt><dd><a href="{{.}}" rel="noopener noreferrer" target="_blank">{{.}}</a></dd></div>{{end}}
+<div><dt>{{.L.T "providers.field.fees"}}</dt><dd>{{or $p.Fees (.L.T "providers.unknown")}}</dd></div>
+<div><dt>{{.L.T "providers.field.limits"}}</dt><dd>{{or $p.Limits (.L.T "providers.unknown")}}</dd></div>
+</dl>
+<h2 class="history-title">{{.L.T "offers.title"}}</h2>
+{{with .Data.Offers}}<ul class="catalog-list">
+{{range .}}<li><a class="catalog-row" href="/offers/{{.ID}}/edit?from=provider" aria-label="{{$.L.T "offers.edit.label" $p.Name .Brand.Name}}">
+{{template "brand-tile" .Brand}}
+<span class="catalog-row-text">
+<span class="catalog-row-name">{{.Brand.Name}}</span>
+<span class="catalog-row-meta">{{template "offer-meta" (args "L" $.L "Offer" .)}}</span>
+{{with .Notes}}<span class="catalog-row-meta">{{.}}</span>{{end}}
+</span>
+<span class="offer-discount amount">{{$.L.T "offers.discount" ($.L.Percent .Discount)}}</span>
+</a></li>
+{{end}}</ul>
+{{else}}<p class="field-hint">{{.L.T "offers.none.provider"}}</p>{{end}}
+<a class="button-ghost" href="/offers/new?provider={{$p.ID}}">{{.L.T "offers.new.title"}}</a>
+<p class="card-meta">{{.L.T "providers.shared"}}</p>
+{{if $p.Offers}}<p class="card-meta">{{.L.N "providers.offers.used" $p.Offers}} {{.L.T "providers.use.kept"}}</p>
+{{else}}<div class="card-links">
+<form method="post" action="/providers/{{$p.ID}}/delete"><button class="button-ghost" type="submit">{{.L.T "providers.delete"}}</button></form>
+</div>{{end}}
+</section>
+{{end}}
