@@ -26,14 +26,16 @@ cards from confirmation emails. Status: early development, nothing released.
 | --- | --- |
 | `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `rotate-key` (seals the codes again with `KARTENN_ENCRYPTION_KEY`, opening them with `KARTENN_ENCRYPTION_OLD_KEYS`), `version` |
 | `internal/config/` | `KARTENN_*` environment variables, validated at startup |
-| `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql` |
+| `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql`, with the Go steps SQL cannot do (`steps.go`, run in the migration's transaction after its SQL) |
+| `internal/naming/` | `Key`, the identity of a brand or provider name (NFC, Unicode lower case, inner spaces collapsed), and the default colors; a leaf package, used by the migrations |
 | `internal/auth/` | OIDC login (`oidc.go`: discovery on first use, PKCE, state, nonce) and the users and sessions in the database (`store.go`); `authtest/` serves a fake provider for the tests |
 | `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French. `{{.L.N "key" n}}` picks `key.one` or `key.other`, `{{.L.Date (local t)}}` formats with `format.date` in `KARTENN_TIMEZONE` |
 | `internal/wallet/` | Wallets, members and invite links (`Store`); every method takes the acting user and checks the membership in its transaction. `Lock` and `RoleIn` let other stores do the same |
 | `internal/card/` | Cards (`Store`), with the same membership checks: a non-member gets `ErrNotFound`. Codes sealed by `internal/secret`, never logged; spending (`spend.go`), attachments (`attachment.go`), key rotation (`rotate.go`) |
+| `internal/catalog/` | Instance-wide reference data, any logged in user edits it: brands (`brand.go`: color, default barcode format, logo in the database). `EnsureBrand` finds or creates a card's brand in the card's transaction |
 | `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
-| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), `templates/` (`layout.html`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it) |
+| `internal/web/` | Routes, security headers, login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), `templates/` (`layout.html` with the shared `brand-tile`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it) |
 | `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
@@ -84,8 +86,23 @@ cards from confirmation emails. Status: early development, nothing released.
   a wallet that does not exist; a member gets 403 for the owners' actions.
 - Card kinds: gift card (balance = face value minus its transactions), voucher
   (single use, no balance), loyalty card (number and barcode only). A card
-  keeps its kind. Brand is free text until the brands come (one column to
-  link). Edits carry the card's `version`: an old one is a conflict.
+  keeps its kind. Edits carry the card's `version`: an old one is a conflict.
+- Brands are shared by the whole instance: any logged in user creates,
+  edits and deletes them (a family instance; before the project is
+  announced publicly, renaming, deleting and logos should move to
+  admins). Every change records `updated_by`, and the web layer logs it
+  with the user's id and the old -> new values. Names are unique by
+  `naming.Key`, stored in `name_key` (computed by Go: SQL cannot
+  normalize); a unique violation is `name.taken`, never a 500. A card
+  names its brand; the card's transaction finds it by key or creates it
+  implicit, in a palette color, and locks it: a brand with cards is not
+  deleted (`catalog.ErrInUse`), and an implicit brand that nobody edited
+  goes with its last card (`DropImplicitBrand`). Brand edits carry a
+  `version` and lock the row. Logos are PNG or JPEG sniffed from the
+  content (no SVG; no WebP, which the standard library does not decode),
+  decoded whole, at most `catalog.MaxLogoSize` and `catalog.MaxLogoSide`
+  pixels per side, served `private` and `immutable` under `?v=<version>`.
+  Deleting a logo asks first (`confirm.html`).
 - A spending is a transaction (amount, day, note) of a gift card; one
   above the balance spends the balance, and the face value cannot go below
   what was spent. A voucher is marked used (`used_at`), and back. An
@@ -165,7 +182,10 @@ cards from confirmation emails. Status: early development, nothing released.
   both catalogs, with the same `fmt` verbs: the tests check it, and that
   every key used by a template exists.
 - Visual design ("theme C"): paper `#f3efe8`, ink `#151515`, lime accent
-  `#d4ff3a` (on ink or behind ink text only), each card in its brand's color;
+  `#d4ff3a` (on ink or behind ink text only), each card in its brand's color
+  (the `brand-id-N` classes of `/brands.css`, `{{brand .BrandID}}`: the
+  CSP refuses style attributes; the text is white or ink, whichever
+  contrasts more);
   Bricolage Grotesque for amounts and titles, Geist for text, Geist Mono for
   numbers and PINs. The mockup is the claude.ai design canvas
   <https://claude.ai/artifact/6CeE9xj13h6bwUWiRLhtVE> (page "Maquette C").

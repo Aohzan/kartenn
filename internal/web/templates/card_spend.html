@@ -3,7 +3,7 @@
 <section class="spend-page">
 <div class="spend-head">
 <a class="round-button" href="/cards/{{$card.ID}}" aria-label="{{.L.T "common.cancel"}}" title="{{.L.T "common.cancel"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
-<h1 class="spend-title"><span class="brand-swatch brand-{{$card.Color}}" aria-hidden="true"></span>{{.L.T "spend.title" $card.Brand}}</h1>
+<h1 class="spend-title"><span class="brand-swatch {{brand $card.BrandID}}" aria-hidden="true"></span>{{.L.T "spend.title" $card.Brand}}</h1>
 </div>
 {{with .Data.Notice}}<p class="alert" role="alert">{{$.L.T .}}</p>
 <a class="button" href="/cards/{{$card.ID}}">{{$.L.T "spend.back"}}</a>

@@ -232,7 +232,8 @@ func TestServeRefusesCardsWithoutTheirKey(t *testing.T) {
 	}
 	if _, err := database.ExecContext(ctx, `INSERT INTO users (id, name) VALUES (1, 'Alice');
 INSERT INTO wallets (id, name, personal, created_by) VALUES (1, '', TRUE, 1);
-INSERT INTO cards (wallet_id, kind, brand) VALUES (1, 'loyalty', 'Shop')`); err != nil {
+INSERT INTO brands (id, name, name_key, color) VALUES (1, 'Shop', 'shop', '#000000');
+INSERT INTO cards (wallet_id, kind, brand_id) VALUES (1, 'loyalty', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := serve(ctx, cfg); err == nil || !strings.Contains(err.Error(), "KARTENN_ENCRYPTION_KEY is required") {

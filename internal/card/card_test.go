@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Aohzan/kartenn/internal/barcode"
+	"github.com/Aohzan/kartenn/internal/catalog"
 	"github.com/Aohzan/kartenn/internal/db"
 	"github.com/Aohzan/kartenn/internal/secret"
 	"github.com/Aohzan/kartenn/internal/wallet"
@@ -172,7 +173,7 @@ func TestValidation(t *testing.T) {
 		want  string
 	}{
 		"no brand":          {func(in *Input) { in.Brand = "  " }, "brand", "brand"},
-		"long brand":        {func(in *Input) { in.Brand = strings.Repeat("é", MaxBrand+1) }, "brand", "brand"},
+		"long brand":        {func(in *Input) { in.Brand = strings.Repeat("é", catalog.MaxName+1) }, "brand", "brand"},
 		"control in brand":  {func(in *Input) { in.Brand = "Ik\u202eea" }, "brand", "brand"},
 		"bad kind":          {func(in *Input) { in.Kind = "coupon" }, "kind", "kind"},
 		"no face value":     {func(in *Input) { in.FaceValue = 0 }, "face_value", "face_value"},
@@ -567,5 +568,58 @@ func TestExpiryYears(t *testing.T) {
 		if _, err := f.store.Create(f.t.Context(), alice, in); !errors.As(err, &inv) || inv["expires_on"] != "expires_on" {
 			t.Errorf("expiry in %d: %v", year, err)
 		}
+	}
+}
+
+func TestCardsShareTheirBrand(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	alice, personal := f.user("Alice")
+	bob, bobPersonal := f.user("Bob")
+	first := f.create(alice, giftInput(personal))
+	in := giftInput(bobPersonal)
+	in.Brand, in.BarcodeFormat = "IKEA", barcode.QR
+	second := f.create(bob, in)
+
+	a, err := f.store.Get(ctx, alice, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := f.store.Get(ctx, bob, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.BrandID == 0 || a.BrandID != b.BrandID || b.Brand != "Ikea" {
+		t.Errorf("brands %d %q and %d %q, want the first card's", a.BrandID, a.Brand, b.BrandID, b.Brand)
+	}
+	// The brand was created by the first card, in its barcode format.
+	brands := catalog.NewStore(f.db, nil)
+	brand, err := brands.Brand(ctx, a.BrandID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if brand.BarcodeFormat != barcode.Code128 || brand.Color != catalog.DefaultColor("Ikea") {
+		t.Errorf("brand = %+v", brand)
+	}
+	if _, err := brands.DeleteBrand(ctx, a.BrandID); !errors.Is(err, catalog.ErrInUse) {
+		t.Errorf("delete a brand with cards: %v, want ErrInUse", err)
+	}
+
+	// Renaming the card's brand links it to another brand; the first one
+	// keeps the other card.
+	in.Brand = "Fnac"
+	if err := f.store.Update(ctx, bob, second, 1, in); err != nil {
+		t.Fatal(err)
+	}
+	if b, err = f.store.Get(ctx, bob, second); err != nil || b.BrandID == a.BrandID || b.Brand != "Fnac" {
+		t.Errorf("renamed: %d %q (%v)", b.BrandID, b.Brand, err)
+	}
+	if err := f.store.Delete(ctx, alice, first); err != nil {
+		t.Fatal(err)
+	}
+	// Created by a card and never edited, the brand goes with its last
+	// card.
+	if _, err := brands.Brand(ctx, a.BrandID); !errors.Is(err, catalog.ErrNotFound) {
+		t.Errorf("implicit brand without cards: %v, want ErrNotFound", err)
 	}
 }

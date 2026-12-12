@@ -21,6 +21,7 @@ import (
 
 	"github.com/Aohzan/kartenn/internal/auth"
 	"github.com/Aohzan/kartenn/internal/card"
+	"github.com/Aohzan/kartenn/internal/catalog"
 	"github.com/Aohzan/kartenn/internal/config"
 	"github.com/Aohzan/kartenn/internal/db"
 	"github.com/Aohzan/kartenn/internal/i18n"
@@ -127,6 +128,7 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 		DB:      database,
 		Users:   auth.NewStore(database, nil),
 		Wallets: wallet.NewStore(database, nil),
+		Catalog: catalog.NewStore(database, nil),
 		Cards:   cards,
 		// The dates shown; the expiry reminders will use it too.
 		TimeZone: cfg.TimeZone,

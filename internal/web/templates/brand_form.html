@@ -1,0 +1,38 @@
+{{define "title"}}{{if .Data.Brand}}{{.L.T "brands.edit.page_title"}}{{else}}{{.L.T "brands.new.page_title"}}{{end}}{{end}}
+{{define "main"}}{{$f := .Data.Fields}}{{$e := .Data.Errors}}
+<section class="form-page">
+<div class="page-head">
+<a class="round-button" href="{{with .Data.Brand}}/brands/{{.ID}}{{else}}/brands{{end}}" aria-label="{{.L.T "common.cancel"}}" title="{{.L.T "common.cancel"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+<h1 class="form-title">{{if .Data.Brand}}{{.L.T "brands.edit.title"}}{{else}}{{.L.T "brands.new.title"}}{{end}}</h1>
+</div>
+{{if .Data.Conflict}}<p class="alert" role="alert">{{.L.T "brands.conflict"}} <a href="/brands/{{.Data.Brand.ID}}">{{.L.T "brands.conflict.see"}}</a></p>
+{{else if $e}}<p class="alert" role="alert">{{.L.T "cards.invalid"}}</p>{{end}}
+<form class="form" method="post" action="{{with .Data.Brand}}/brands/{{.ID}}{{else}}/brands{{end}}">
+{{if .Data.Brand}}<input type="hidden" name="version" value="{{$f.Version}}">{{end}}
+<label class="field-label" for="name">{{.L.T "brands.field.name"}}</label>
+<input class="field" id="name" name="name" type="text" required maxlength="50" value="{{$f.Name}}" autocomplete="off"{{with index $e "name"}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+{{with index $e "name"}}<p class="field-error" id="name-error">{{$.L.T .}}</p>{{end}}
+
+<div class="field-row">
+<div class="field-cell">
+<label class="field-label" for="color">{{.L.T "brands.field.color"}}</label>
+<input class="field color-field" id="color" name="color" type="color" required value="{{$f.Color}}"{{with index $e "color"}} aria-invalid="true" aria-describedby="color-error"{{end}}>
+</div>
+<div class="field-cell">
+<label class="field-label" for="barcode_format">{{.L.T "brands.field.barcode_format"}}</label>
+<select class="field" id="barcode_format" name="barcode_format"{{with index $e "barcode_format"}} aria-invalid="true" aria-describedby="barcode_format-error"{{end}}>
+{{range .Data.Formats}}<option value="{{.}}"{{if eq (print .) $f.BarcodeFormat}} selected{{end}}>{{$.L.T (printf "barcode.%s" .)}}</option>
+{{end}}</select>
+</div>
+</div>
+{{with index $e "color"}}<p class="field-error" id="color-error">{{$.L.T .}}</p>{{end}}
+{{with index $e "barcode_format"}}<p class="field-error" id="barcode_format-error">{{$.L.T .}}</p>{{end}}
+<p class="field-hint">{{.L.T "brands.field.hint"}}</p>
+
+<div class="form-actions">
+<button class="button button-wide" type="submit">{{if .Data.Brand}}{{.L.T "brands.edit.submit"}}{{else}}{{.L.T "brands.new.submit"}}{{end}}</button>
+</div>
+</form>
+<p class="card-meta">{{.L.T "brands.shared"}}</p>
+</section>
+{{end}}

@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/Aohzan/kartenn/internal/naming"
 )
 
 func openTest(t *testing.T) *sql.DB {
@@ -97,11 +100,11 @@ func TestMigrateCreatesTheSchemaOnce(t *testing.T) {
 		}
 		versions = append(versions, v)
 	}
-	if !slices.Equal(versions, []int{1, 2, 3, 4, 5}) {
-		t.Fatalf("applied versions = %v, want [1 2 3 4 5]", versions)
+	if !slices.Equal(versions, []int{1, 2, 3, 4, 5, 6}) {
+		t.Fatalf("applied versions = %v, want [1 2 3 4 5 6]", versions)
 	}
 
-	for _, table := range []string{"users", "sessions", "wallets", "wallet_members", "wallet_invites", "cards", "transactions", "attachments"} {
+	for _, table := range []string{"users", "sessions", "wallets", "wallet_members", "wallet_invites", "cards", "transactions", "attachments", "brands"} {
 		var n int
 		if err := db.QueryRowContext(t.Context(),
 			"SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = $1", table).Scan(&n); err != nil {
@@ -205,6 +208,85 @@ WHERE w.personal`).Scan(&wallets, &owners); err != nil {
 	}
 	if wallets != 2 || owners != 2 {
 		t.Errorf("personal wallets = %d with %d owners, want one per user", wallets, owners)
+	}
+}
+
+// migrateUpTo applies the embedded migrations up to the version, included.
+func migrateUpTo(t *testing.T, db *sql.DB, version int) {
+	t.Helper()
+	sub, err := fs.Sub(sqliteMigrations, "migrations/sqlite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := readMigrations(sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := fstest.MapFS{}
+	for _, m := range all {
+		if m.version <= version {
+			fsys[m.name] = &fstest.MapFile{Data: []byte(m.sql)}
+		}
+	}
+	if err := migrate(t.Context(), db, fsys); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBrandsMigrationLinksTheCards(t *testing.T) {
+	ctx := t.Context()
+	db := openTest(t)
+	migrateUpTo(t, db, 5)
+	var user, walletID int64
+	if err := db.QueryRowContext(ctx, "INSERT INTO users (name, oidc_issuer, oidc_sub) VALUES ('Ada', 'https://auth.example.org', 'ada') RETURNING id").
+		Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, "INSERT INTO wallets (name, personal, created_by) VALUES ('', TRUE, $1) RETURNING id", user).
+		Scan(&walletID); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ brand, format string }{
+		{"Ikea", "none"}, {"Fnac", "ean13"}, {"IKEA", "code128"}, {"ikea", "none"},
+		{"École", "none"}, {"E\u0301COLE", "none"}, {"Leroy Merlin", "none"}, {"leroy  merlin", "ean13"},
+	} {
+		if _, err := db.ExecContext(ctx, "INSERT INTO cards (wallet_id, kind, brand, barcode_format, created_by) VALUES ($1, 'loyalty', $2, $3, $4)",
+			walletID, c.brand, c.format, user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT b.name, b.barcode_format, b.color, count(c.id), coalesce(b.created_by, 0), b.implicit
+FROM brands b LEFT JOIN cards c ON c.brand_id = b.id GROUP BY b.id ORDER BY b.id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var got []string
+	for rows.Next() {
+		var (
+			name, format, color string
+			cards               int
+			by                  int64
+			implicit            bool
+		)
+		if err := rows.Scan(&name, &format, &color, &cards, &by, &implicit); err != nil {
+			t.Fatal(err)
+		}
+		// The color the cards had before brands existed.
+		if color != naming.DefaultColor(name) || by != user || !implicit {
+			t.Errorf("brand %s: color %q, created by %d, implicit %v", name, color, by, implicit)
+		}
+		got = append(got, fmt.Sprintf("%s %s %d", name, format, cards))
+	}
+	if want := []string{"Ikea code128 3", "Fnac ean13 1", "École none 2", "Leroy Merlin ean13 2"}; !slices.Equal(got, want) {
+		t.Errorf("brands = %q, want %q", got, want)
+	}
+	var unlinked int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM cards WHERE brand_id IS NULL").Scan(&unlinked); err != nil || unlinked != 0 {
+		t.Errorf("%d cards without a brand (%v)", unlinked, err)
 	}
 }
 

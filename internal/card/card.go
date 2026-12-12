@@ -16,6 +16,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Aohzan/kartenn/internal/barcode"
+	"github.com/Aohzan/kartenn/internal/catalog"
 	"github.com/Aohzan/kartenn/internal/secret"
 	"github.com/Aohzan/kartenn/internal/wallet"
 )
@@ -55,7 +57,6 @@ const Currency = "EUR"
 
 // Limits of the fields, in characters, and of the amounts, in cents.
 const (
-	MaxBrand  = 50
 	MaxLabel  = 80
 	MaxNumber = 64
 	MaxPIN    = 32
@@ -127,8 +128,10 @@ type Card struct {
 	// WalletPersonal tells that the card is in the user's personal wallet.
 	WalletPersonal bool
 	Kind           Kind
-	Brand          string
-	Label          string
+	// BrandID is the card's brand, Brand its name.
+	BrandID int64
+	Brand   string
+	Label   string
 	// FaceValue is in cents, 0 for a loyalty card.
 	FaceValue int64
 	// PricePaid is in cents, nil when unknown.
@@ -260,8 +263,9 @@ func (s Secrets) Barcode() string {
 // Input is a card as the form or an API gives it. Kind is ignored by
 // Update: a card keeps its kind.
 type Input struct {
-	WalletID      int64
-	Kind          Kind
+	WalletID int64
+	Kind     Kind
+	// Brand is the name of the card's brand, created when there is none.
 	Brand         string
 	Label         string
 	FaceValue     int64
@@ -281,7 +285,7 @@ func (in *Input) clean() Invalid {
 		inv["kind"] = "kind"
 	}
 	var ok bool
-	if in.Brand, ok = cleanText(in.Brand, MaxBrand); !ok || in.Brand == "" {
+	if in.Brand, ok = catalog.CleanName(in.Brand); !ok {
 		inv["brand"] = "brand"
 	}
 	if in.Label, ok = cleanText(in.Label, MaxLabel); !ok {
@@ -427,17 +431,24 @@ func (s *Store) Create(ctx context.Context, userID int64, in Input) (int64, erro
 	if inv := in.clean(); inv != nil {
 		return 0, inv
 	}
-	var id int64
+	var (
+		id    int64
+		brand newBrand
+	)
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if err := s.joinable(ctx, tx, in.WalletID, userID); err != nil {
 			return err
 		}
 		now := s.now().UTC()
-		err := tx.QueryRowContext(ctx, `INSERT INTO cards (wallet_id, kind, brand, label, face_value, price_paid, currency,
+		var err error
+		if brand, err = s.ensureBrand(ctx, tx, userID, in); err != nil {
+			return err
+		}
+		err = tx.QueryRowContext(ctx, `INSERT INTO cards (wallet_id, kind, brand_id, label, face_value, price_paid, currency,
     expires_on, barcode_format, notes, created_by, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
 RETURNING id`,
-			in.WalletID, in.Kind, in.Brand, in.Label, nullAmount(in.FaceValue), in.PricePaid, Currency,
+			in.WalletID, in.Kind, brand.id, in.Label, nullAmount(in.FaceValue), in.PricePaid, Currency,
 			nullDate(in.ExpiresOn), in.BarcodeFormat, in.Notes, userID, now).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("create card: %w", err)
@@ -451,7 +462,51 @@ RETURNING id`,
 		}
 		return nil
 	})
+	if err == nil {
+		brand.log(ctx, userID, id)
+	}
 	return id, err
+}
+
+// newBrand is the brand of a card, which the card's transaction may have
+// created.
+type newBrand struct {
+	id      int64
+	created bool
+	// dropped is the implicit brand the card left and that was deleted, 0
+	// for none.
+	dropped int64
+}
+
+// ensureBrand finds or creates the brand of the input, and locks it.
+func (s *Store) ensureBrand(ctx context.Context, tx *sql.Tx, userID int64, in Input) (newBrand, error) {
+	id, created, err := catalog.EnsureBrand(ctx, tx, userID, in.Brand, in.BarcodeFormat, s.now())
+	return newBrand{id: id, created: created}, err
+}
+
+// log logs the creation of the brand, and the deletion of the brand the
+// card left, once the card is committed.
+func (b newBrand) log(ctx context.Context, userID, cardID int64) {
+	if b.created {
+		slog.InfoContext(ctx, "brand created", "brand", b.id, "card", cardID, "user", userID)
+	}
+	if b.dropped != 0 {
+		slog.InfoContext(ctx, "brand deleted", "brand", b.dropped, "reason", "implicit brand without cards",
+			"card", cardID, "user", userID)
+	}
+}
+
+// dropBrand deletes the implicit brand a card left, when nothing else
+// refers to it.
+func (b *newBrand) dropBrand(ctx context.Context, tx *sql.Tx, left int64) error {
+	if left == b.id {
+		return nil
+	}
+	dropped, err := catalog.DropImplicitBrand(ctx, tx, left)
+	if dropped {
+		b.dropped = left
+	}
+	return err
 }
 
 // Update changes a card of a wallet of which the user is a member, unless
@@ -463,7 +518,8 @@ func (s *Store) Update(ctx context.Context, userID, cardID int64, version int, i
 	if s.keys == nil {
 		return ErrNoKey
 	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	var brand newBrand
+	err := s.tx(ctx, func(tx *sql.Tx) error {
 		c, err := s.get(ctx, tx, userID, cardID)
 		if err != nil {
 			return err
@@ -487,12 +543,15 @@ func (s *Store) Update(ctx context.Context, userID, cardID int64, version int, i
 				return notFound(err)
 			}
 		}
+		if brand, err = s.ensureBrand(ctx, tx, userID, in); err != nil {
+			return err
+		}
 		enc := s.seal(cardID, in)
-		res, err := tx.ExecContext(ctx, `UPDATE cards SET wallet_id = $1, brand = $2, label = $3, face_value = $4,
+		res, err := tx.ExecContext(ctx, `UPDATE cards SET wallet_id = $1, brand_id = $2, label = $3, face_value = $4,
     price_paid = $5, expires_on = $6, number_enc = $7, number_last4 = $8, number_hmac = $9, pin_enc = $10,
     barcode_format = $11, barcode_value_enc = $12, notes = $13, version = version + 1, updated_at = $14
 WHERE id = $15 AND version = $16`,
-			in.WalletID, in.Brand, in.Label, nullAmount(in.FaceValue), in.PricePaid, nullDate(in.ExpiresOn),
+			in.WalletID, brand.id, in.Label, nullAmount(in.FaceValue), in.PricePaid, nullDate(in.ExpiresOn),
 			enc.number, enc.last4, enc.hmac, enc.pin, in.BarcodeFormat, enc.barcode, in.Notes, s.now().UTC(),
 			cardID, version)
 		if err != nil {
@@ -502,6 +561,9 @@ WHERE id = $15 AND version = $16`,
 			return err
 		} else if n == 0 {
 			return ErrConflict
+		}
+		if err := brand.dropBrand(ctx, tx, c.BrandID); err != nil {
+			return err
 		}
 		// After the UPDATE, which locks the card against a concurrent
 		// spending.
@@ -516,6 +578,10 @@ WHERE id = $15 AND version = $16`,
 		}
 		return nil
 	})
+	if err == nil {
+		brand.log(ctx, userID, cardID)
+	}
+	return err
 }
 
 // joinable locks a wallet and checks that the user may put cards in it:
@@ -567,8 +633,8 @@ type Filter struct {
 }
 
 // cardColumns are the columns of a Card, for a query on cards c joined with
-// the membership m of the user in the card's wallet w.
-const cardColumns = `c.id, c.wallet_id, w.name, w.personal, c.kind, c.brand, c.label,
+// the membership m of the user in the card's wallet w, and its brand b.
+const cardColumns = `c.id, c.wallet_id, w.name, w.personal, c.kind, c.brand_id, b.name, c.label,
     coalesce(c.face_value, 0), c.price_paid, c.currency, c.expires_on, c.number_last4,
     c.number_enc IS NOT NULL, c.pin_enc IS NOT NULL, c.barcode_format, c.notes, c.archived_at,
     (SELECT coalesce(sum(t.amount), 0) FROM transactions t WHERE t.card_id = c.id), c.used_at, c.version,
@@ -578,6 +644,7 @@ const cardColumns = `c.id, c.wallet_id, w.name, w.personal, c.kind, c.brand, c.l
 const cardFrom = `
 FROM cards c
 JOIN wallets w ON w.id = c.wallet_id
+JOIN brands b ON b.id = c.brand_id
 JOIN wallet_members m ON m.wallet_id = c.wallet_id AND m.user_id = $1
 LEFT JOIN users u ON u.id = c.created_by`
 
@@ -592,7 +659,7 @@ func scanCard(row scanner) (Card, error) {
 		used      sql.NullTime
 		barcodeFm string
 	)
-	err := row.Scan(&c.ID, &c.WalletID, &c.WalletName, &c.WalletPersonal, &c.Kind, &c.Brand, &c.Label,
+	err := row.Scan(&c.ID, &c.WalletID, &c.WalletName, &c.WalletPersonal, &c.Kind, &c.BrandID, &c.Brand, &c.Label,
 		&c.FaceValue, &price, &c.Currency, &expires, &c.Last4,
 		&c.HasNumber, &c.HasPIN, &barcodeFm, &c.Notes, &archived, &c.Spent, &used, &c.Version,
 		&c.CreatedBy, &c.CreatedByName, &c.CreatedAt, &c.UpdatedAt, &c.CanDelete)
@@ -620,7 +687,7 @@ func scanCard(row scanner) (Card, error) {
 func (s *Store) List(ctx context.Context, userID int64, f Filter) ([]Card, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+cardColumns+cardFrom+`
 WHERE ($2 = 0 OR c.wallet_id = $2) AND (c.archived_at IS NOT NULL) = $3
-ORDER BY c.expires_on IS NULL, c.expires_on, lower(c.brand), c.id`, userID, f.WalletID, f.Archived)
+ORDER BY c.expires_on IS NULL, c.expires_on, lower(b.name), c.id`, userID, f.WalletID, f.Archived)
 	if err != nil {
 		return nil, fmt.Errorf("list cards: %w", err)
 	}
@@ -738,7 +805,10 @@ func (s *Store) SetArchived(ctx context.Context, userID, cardID int64, archived 
 
 // Delete deletes a card, for its creator or an owner of its wallet.
 func (s *Store) Delete(ctx context.Context, userID, cardID int64) error {
-	var files []int64
+	var (
+		files []int64
+		brand newBrand
+	)
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		c, err := s.lockCard(ctx, tx, userID, cardID)
 		if err != nil {
@@ -755,10 +825,11 @@ func (s *Store) Delete(ctx context.Context, userID, cardID int64) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM cards WHERE id = $1", cardID); err != nil {
 			return fmt.Errorf("delete card: %w", err)
 		}
-		return nil
+		return brand.dropBrand(ctx, tx, c.BrandID)
 	})
 	if err == nil {
 		s.removeFiles(ctx, files...)
+		brand.log(ctx, userID, cardID)
 	}
 	return err
 }
