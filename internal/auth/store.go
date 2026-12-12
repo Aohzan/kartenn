@@ -38,6 +38,8 @@ type User struct {
 
 // Session is a logged in browser.
 type Session struct {
+	// Hash is the SHA-256 of the token, the key of sessions.id_hash.
+	Hash    []byte
 	User    User
 	Expires time.Time
 	// Renewed tells that Expires moved: the cookie must be sent again.
@@ -128,6 +130,7 @@ WHERE s.id_hash = $1 AND s.expires_at > $2 AND u.disabled_at IS NULL`,
 		return Session{}, fmt.Errorf("read session: %w", err)
 	}
 	sess.User.Email, sess.User.Locale = email.String, locale.String
+	sess.Hash = hashToken(token)
 
 	if next := expiry(now); next.Sub(sess.Expires) >= renewEvery {
 		if _, err := s.db.ExecContext(ctx, "UPDATE sessions SET expires_at = $1 WHERE id_hash = $2", next, hashToken(token)); err != nil {

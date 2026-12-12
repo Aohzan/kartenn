@@ -61,9 +61,21 @@ type offlineCard struct {
 	Square bool `json:"square,omitempty"`
 }
 
+// sessionKey is the context key of the hash of the session's token, set by
+// requireSession.
+type sessionKey struct{}
+
+// sessionFrom returns the hash of the session of a request served by
+// requireSession.
+func sessionFrom(ctx context.Context) []byte {
+	h, _ := ctx.Value(sessionKey{}).([]byte)
+	return h
+}
+
 // requireSession serves next to logged in users only, like requireUser,
 // but answers 401 to the others: the requests of scripts must not follow
-// a redirection to the login page.
+// a redirection to the login page. The hash of the session is in the
+// context (sessionFrom).
 func (s *Server) requireSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess, err := s.session(w, r)
@@ -78,7 +90,8 @@ func (s *Server) requireSession(next http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 			return
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), userKey{}, &sess.User)))
+		ctx := context.WithValue(r.Context(), userKey{}, &sess.User)
+		next(w, r.WithContext(context.WithValue(ctx, sessionKey{}, sess.Hash)))
 	}
 }
 

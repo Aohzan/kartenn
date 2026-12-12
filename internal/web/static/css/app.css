@@ -2244,6 +2244,16 @@ button.choice {
   font-size: 14px;
 }
 
+.settings-push {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-test {
+  align-self: flex-start;
+}
+
 /* A switch: role="switch" with aria-checked, ink and lime when on. */
 .switch {
   position: relative;

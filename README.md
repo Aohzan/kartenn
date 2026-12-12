@@ -70,8 +70,10 @@ AES-256-GCM under `KARTENN_ENCRYPTION_KEY`; only the last 4 characters of a
 number of 8 or more stay readable. Attachments (PDF, PNG, JPEG or WebP, 10
 MB at most, 10 per card) are encrypted the same way in
 `KARTENN_DATA_DIR/attachments`: back that directory up with the database.
+The keys of the devices that receive notifications, and the
+private VAPID key that signs them, are encrypted too.
 Without the key, Kartenn starts but refuses to create
-cards, and once cards exist it refuses to start. Losing the key loses every
+cards and to send notifications, and once cards exist it refuses to start. Losing the key loses every
 code: keep it in a password manager, outside the data volume and its
 backups.
 
@@ -82,7 +84,7 @@ To change the key:
    encrypts with the new one.
 2. Run `kartenn rotate-key` with the same environment, such as
    `docker exec kartenn /usr/local/bin/kartenn rotate-key`: it encrypts
-   every code and attachment again with the new key.
+   every code, attachment and notification key again with the new key.
 3. Remove `KARTENN_ENCRYPTION_OLD_KEYS` and restart.
 
 Kartenn refuses to start when a code was encrypted by a key it was not
@@ -125,6 +127,30 @@ logout elsewhere, account removed at the provider) leaves the copy on it
 until its next visit online. Turn it on only on a personal device locked
 with a screen lock. Each refresh is logged as `offline copy sent`, with the
 user and the ids of the cards sent.
+
+### Notifications
+
+"Notifications on this device", in the settings, subscribes the browser to
+Web Push, and a button sends a test notification. Browsers deliver them
+through their own push service (Google, Mozilla, Apple, Microsoft): the
+server of Kartenn must reach it over https, and the instance needs
+`KARTENN_ENCRYPTION_KEY`. On iPhone and iPad, Safari delivers them only to
+the web app added to the home screen (iOS 16.4 or later), opened from its
+icon, and Apple's push service requires an https `KARTENN_BASE_URL` (the
+`sub` claim of the VAPID token).
+
+Kartenn creates its VAPID key pair at the first start, in the database;
+with an https `KARTENN_BASE_URL`, the push services may use it to contact
+the operator. The payload is encrypted for the device (RFC 8291): the push
+service sees when a message goes to which device, not what it says, and
+it never holds a card number nor a PIN. A device receives notifications
+while the session that subscribed it lasts: logging out, even without
+JavaScript, or a session that ends deletes it, and the user turns them on
+again after logging in. A device that its push service no longer knows is
+deleted at the next message, and so is one whose push service refused
+every message for 7 days. Kartenn posts only to an https endpoint on port
+443, named by a host name that resolves to a public address. A user sends
+at most 5 test notifications an hour.
 
 ## Development
 

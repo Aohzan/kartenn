@@ -16,7 +16,8 @@ cards from confirmation emails. Status: early development, nothing released.
   database.
 - Planned libraries: `coreos/go-oidc` + `x/oauth2` (login), `go-webauthn`
   (passkeys, phase 2), `modelcontextprotocol/go-sdk` (MCP), `boombuler/barcode`
-  (barcodes rendered on the server), `SherClockHolmes/webpush-go` (reminders).
+  (barcodes rendered on the server). Web Push uses the standard library
+  (`internal/webpush`), not `SherClockHolmes/webpush-go`.
 - UI: server-rendered pages, a few small JS files (service worker, wake lock),
   no npm in the application. `package.json` only holds the release tooling.
 
@@ -24,7 +25,7 @@ cards from confirmation emails. Status: early development, nothing released.
 
 | Path | Content |
 | --- | --- |
-| `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `rotate-key` (seals the codes again with `KARTENN_ENCRYPTION_KEY`, opening them with `KARTENN_ENCRYPTION_OLD_KEYS`), `version` |
+| `cmd/kartenn/` | Entry point: `serve` (default), `healthcheck` (the image's HEALTHCHECK: no shell nor curl in it), `rotate-key` (seals the codes and the push keys again with `KARTENN_ENCRYPTION_KEY`, opening them with `KARTENN_ENCRYPTION_OLD_KEYS`), `version` |
 | `internal/config/` | `KARTENN_*` environment variables, validated at startup |
 | `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql`, with the Go steps SQL cannot do (`steps.go`, run in the migration's transaction after its SQL) |
 | `internal/naming/` | `Key`, the identity of a brand or provider name (NFC, Unicode lower case, inner spaces collapsed), and the default colors; a leaf package, used by the migrations |
@@ -34,9 +35,11 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/card/` | Cards (`Store`), with the same membership checks: a non-member gets `ErrNotFound`. Codes sealed by `internal/secret`, never logged; spending (`spend.go`), attachments (`attachment.go`), key rotation (`rotate.go`) |
 | `internal/catalog/` | Instance-wide reference data, any logged in user edits it: brands (`brand.go`: color, default barcode format, logo in the database), providers (`provider.go`) and their offers (`offer.go`, one per provider and brand). `EnsureBrand` finds or creates a card's brand in the card's transaction |
 | `internal/secret/` | `Keyring`: AES-256-GCM under keys derived with HKDF from `KARTENN_ENCRYPTION_KEY`, the key id first in every ciphertext, a purpose bound to each; the HMAC of the numbers |
+| `internal/webpush/` | Web Push with the standard library: the payload encrypted for a subscription (RFC 8291), the VAPID header (RFC 8292), `Client.Send` (`ErrGone` for 404 and 410), `PublicClient`, which refuses the addresses that are not public (its errors never hold the endpoint); `webpushtest/` fakes the browsers and their push service for the tests, decrypting the payloads |
+| `internal/notify/` | The VAPID key (created at first start, sealed) and the devices of the users, `push_subs` (`Store`: keys sealed under a purpose bound to the endpoint, bound to the session that subscribed them, at most `MaxDevices` per user, a device subscribed again by another user moves to them); `Push` sends a `Notification`, records the outcome and deletes the gone devices and those failing for `FailingFor` |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
-| `internal/web/` | Routes, security headers, web app manifest, service worker and offline page (`pwa.go`, `sw.js`), offline copy of the cards (`snapshot.go`), settings page (`settings.go`), login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it but for the offline features; `pwa.js`, `snapshot.js`, `offline.js` and `settings.js` are ES modules) |
-| `internal/web/jstest/` | `node --test` of `static/js/snapshot.js` and of `sw.js` (run in a `node:vm` context), browser APIs replaced by small fakes: no npm dependency, no DOM. `TestScriptsFindTheirElements` checks that the data attributes the page scripts look for are in their pages |
+| `internal/web/` | Routes, security headers, web app manifest, service worker and offline page (`pwa.go`, `sw.js`), offline copy of the cards (`snapshot.go`), settings page (`settings.go`), push subscriptions of the devices (`push.go`, JSON, `requireSession`), login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it but for the offline features; `pwa.js`, `snapshot.js`, `offline.js`, `push.js` and `settings.js` are ES modules) |
+| `internal/web/jstest/` | `node --test` of `static/js/snapshot.js`, `static/js/push.js`, `static/js/pwa.js` (imported again per page, with a query string) and of `sw.js` (run in a `node:vm` context), browser APIs replaced by small fakes: no npm dependency, no DOM. `TestScriptsFindTheirElements` checks that the data attributes the page scripts look for are in their pages |
 | `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`); `icons/` draws the PNG icons of the manifest from the mark of `favicon.svg` (`mise run icons`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
 | `.github/workflows/ci.yml` | Lint, tests (Go `oldstable` and `stable`), image build, release, image publication, Dependabot merge |
@@ -150,6 +153,27 @@ cards from confirmation emails. Status: early development, nothing released.
   its row, and removed after the commit that deletes it; `SweepFiles`
   removes the strays older than 10 minutes at startup. A missing or damaged
   file is logged and skipped by `CheckKeys` and `rotate-key`.
+- Notifications (`internal/notify`): Web Push only, implemented with the
+  standard library (`internal/webpush`: SherClockHolmes/webpush-go had no
+  release since January 2025 and needs golang-jwt and x/crypto for it).
+  A device subscribes from the settings page (`js/push.js`, `POST
+  /push/subscriptions`) for the session: `push_subs.session_hash`
+  references `sessions` `ON DELETE CASCADE`, so a logout, even without
+  JavaScript, deletes it, and `Devices` skips the devices of an expired
+  session or a disabled user. localStorage keeps the id of the user who
+  subscribed the device: every page of that user records the
+  subscription again with the current session (`refresh`, once per page),
+  a subscription of another user is dropped, and the login page drops it
+  too. The service worker subscribes again with `VAPID_KEY`, a constant of
+  `/sw.js`, when the browser drops a subscription. A user deletes or tests
+  only their own devices (404 otherwise), at most `pushTestsPerHour` tests.
+  The endpoint is a capability: never logged nor shown; it must be https
+  on port 443 with a host name (no IP literal), and the client posts only
+  to public addresses (NAT64 by its IPv4 address). The VAPID `aud` is the
+  serialized origin of the endpoint. A device whose keys do not open is
+  logged and skipped (also by `CheckKeys` and `rotate-key`). A payload
+  holds a title, a body, the path of the page to open and a tag, never a
+  code; the service worker shows it and opens only pages of the site.
 - MCP never returns a full card number or PIN. Per-user API keys, read-only
   unless allowed to write, hashed at rest, every call logged. Destructive
   tools act only when called again with `confirm=true`. Files go through

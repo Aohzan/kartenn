@@ -18,8 +18,10 @@ import (
 	"github.com/Aohzan/kartenn/internal/catalog"
 	"github.com/Aohzan/kartenn/internal/db"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/notify"
 	"github.com/Aohzan/kartenn/internal/secret"
 	"github.com/Aohzan/kartenn/internal/wallet"
+	"github.com/Aohzan/kartenn/internal/webpush/webpushtest"
 )
 
 func newDB(t *testing.T) *sql.DB {
@@ -61,6 +63,8 @@ type app struct {
 	db       *sql.DB
 	clock    *clock
 	i18n     *i18n.Bundle
+	// push is the push service of the devices, nil without a key.
+	push *webpushtest.Service
 }
 
 type appOptions struct {
@@ -121,12 +125,21 @@ func newApp(t *testing.T, o appOptions) *app {
 			t.Fatal(err)
 		}
 	}
+	var push *notify.Push
+	if keys != nil {
+		a.push = webpushtest.NewService(t)
+		push, err = notify.NewPush(t.Context(), notify.NewStore(a.db, keys, a.clock.Now),
+			notify.PushOptions{BaseURL: base, HTTP: a.push.Client(), Now: a.clock.Now})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	a.h = newTestServer(t, Options{
 		Version: o.version, BaseURL: base, I18n: a.i18n,
 		Users: auth.NewStore(a.db, a.clock.Now), Wallets: wallet.NewStore(a.db, a.clock.Now),
 		Cards:    card.NewStore(a.db, keys, a.clock.Now).WithFiles(filepath.Join(t.TempDir(), "attachments")),
 		Catalog:  catalog.NewStore(a.db, a.clock.Now),
-		TimeZone: o.timeZone, Now: a.clock.Now, OIDC: oidc,
+		TimeZone: o.timeZone, Now: a.clock.Now, OIDC: oidc, Push: push,
 	})
 	return a
 }

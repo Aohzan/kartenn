@@ -2,7 +2,10 @@
 // static files and the offline page, and keeps the offline copy of the
 // cards of this device (snapshot.js): refreshed while a user who opted in
 // browses, erased with the opt-in at logout and on the login page, where
-// the session is over.
+// the session is over. The subscription of the device to the
+// notifications (push.js) is recorded again with the session of the user
+// who made it, and deleted at logout and on the login page.
+import { refresh, unsubscribe } from "./push.js";
 import { clear, keep, markStale } from "./snapshot.js";
 
 if ("serviceWorker" in navigator) {
@@ -30,13 +33,20 @@ async function eraseAll() {
 const { user, signedOut } = document.body.dataset;
 if (signedOut !== undefined) {
   eraseAll();
+  unsubscribe().catch(() => {
+    // No service worker: no subscription.
+  });
 } else if (user) {
   keep(user).catch(() => {
     // Network or storage error: the previous copy stays.
   });
+  refresh(user).catch(() => {
+    // Network error: the next page tries again.
+  });
 }
 
-// Logging out erases the copy first; any other form may change a card.
+// Logging out erases the copy and the subscription first; any other form
+// may change a card.
 document.addEventListener("submit", (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || form.method !== "post" || event.defaultPrevented) {
@@ -51,7 +61,7 @@ document.addEventListener("submit", (event) => {
     return;
   }
   form.dataset.erasing = "1";
-  clear().finally(() => {
+  Promise.allSettled([clear(), unsubscribe()]).finally(() => {
     try {
       form.submit();
     } catch {
