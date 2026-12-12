@@ -124,7 +124,10 @@ cards from confirmation emails. Status: early development, nothing released.
   what was spent. A voucher is marked used (`used_at`), and back. An
   archived card is not spent, and keeps its history and its voucher state
   (`card.ErrArchived`, 409) until unarchived; it can still be edited.
-- The discount is computed (`1 - price paid / face value`), never stored.
+- The discount is computed (`1 - price paid / face value`), never stored;
+  so is the money saved of the home page (`card.Store.Saved`: face value
+  minus price paid over the cards of the wallets shown, archived ones
+  included).
   Provider discounts are entered by hand: no scraping, the catalogs need a
   login.
 - Card numbers, PINs, barcode values and attachments are encrypted with

@@ -46,7 +46,8 @@ type homePage struct {
 	Cards    []cardView
 	// Total is the value of the cards shown that are not expired, in cents.
 	Total int64
-	// Saved is what buying the cards shown at a discount saved, in cents.
+	// Saved is what buying the cards of the wallets shown at a discount
+	// saved, in cents, archived cards included.
 	Saved int64
 }
 
@@ -146,8 +147,11 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		if !v.Expired {
 			page.Total += v.Value()
 		}
-		page.Saved += c.Saved()
 		page.Cards = append(page.Cards, v)
+	}
+	if page.Saved, err = s.opts.Cards.Saved(ctx, user.ID, page.Selected); err != nil {
+		s.serverError(w, r, err)
+		return
 	}
 	s.render(w, r, http.StatusOK, "home", page)
 }

@@ -955,3 +955,29 @@ func TestCodesAreNeverLogged(t *testing.T) {
 		}
 	}
 }
+
+func TestHomeShowsTheMoneySaved(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	personal := a.personalID(t, "Alice")
+	home := alice.createWallet("Home")
+
+	alice.createCard(giftForm(personal)) // 30.00 for 27.60
+	archived := alice.createCard(giftForm(personal))
+	mustSee(t, alice.post(cardPath(archived)+"/archive", nil), cardPath(archived))
+	shared := giftForm(home)
+	shared.Set("face_value", "50")
+	shared.Set("price_paid", "46")
+	alice.createCard(shared)
+
+	for target, want := range map[string]string{
+		"/":                                  "2 cartes · <span class=\"highlight\">&#43;8,80\u00a0€ économisés</span>",
+		fmt.Sprintf("/?wallet=%d", personal): "1 carte · <span class=\"highlight\">&#43;4,80\u00a0€ économisés</span>",
+		fmt.Sprintf("/?wallet=%d", home):     "1 carte · <span class=\"highlight\">&#43;4,00\u00a0€ économisés</span>",
+	} {
+		if page := alice.page(target); !strings.Contains(page, want) {
+			t.Errorf("%s without %q:\n%s", target, want, page)
+		}
+	}
+}

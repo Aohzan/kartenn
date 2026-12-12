@@ -137,8 +137,8 @@ func TestCreateAndRead(t *testing.T) {
 	if want := time.Date(2027, 11, 4, 0, 0, 0, 0, time.UTC); !c.ExpiresOn.Equal(want) || !c.CreatedAt.Equal(f.now) {
 		t.Errorf("expires %v, created %v", c.ExpiresOn, c.CreatedAt)
 	}
-	if c.Discount() != 80 || c.Saved() != 240 {
-		t.Errorf("discount %d‰, saved %d", c.Discount(), c.Saved())
+	if c.Discount() != 80 {
+		t.Errorf("discount %d‰", c.Discount())
 	}
 
 	s, err := f.store.Secrets(ctx, alice, id)
@@ -662,4 +662,40 @@ func TestCardProvider(t *testing.T) {
 	if _, err := providers.DeleteProvider(ctx, shop); err != nil {
 		t.Errorf("delete a provider without cards: %v", err)
 	}
+}
+
+func TestSaved(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	alice, personal := f.user("Alice")
+	bob, bobs := f.user("Bob")
+	home := f.shared(alice, bob)
+	saved := func(user, wallet, want int64) {
+		t.Helper()
+		if got, err := f.store.Saved(ctx, user, wallet); err != nil || got != want {
+			t.Errorf("saved of user %d in wallet %d: %d (%v), want %d", user, wallet, got, err, want)
+		}
+	}
+	saved(alice, 0, 0)
+
+	f.create(alice, giftInput(personal)) // 30.00 for 27.60
+	archived := f.create(alice, giftInput(personal))
+	if err := f.store.SetArchived(ctx, alice, archived, true); err != nil {
+		t.Fatal(err)
+	}
+	shared := giftInput(home)
+	shared.FaceValue, shared.PricePaid = 5000, price(4600)
+	f.create(bob, shared)
+	noPrice := giftInput(personal)
+	noPrice.PricePaid = nil
+	f.create(alice, noPrice)
+	fees := giftInput(bobs)
+	fees.PricePaid = price(3050)
+	f.create(bob, fees)
+
+	saved(alice, 0, 240+240+400) // archived cards keep what they saved
+	saved(alice, personal, 480)
+	saved(alice, home, 400)
+	saved(alice, bobs, 0) // not a member
+	saved(bob, 0, 400-50)
 }
