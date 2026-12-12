@@ -272,7 +272,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /cards/{id}/transactions/{transaction}/delete", s.requireUser(s.deleteTransaction))
 	mux.HandleFunc("POST /cards/{id}/use", s.requireUser(s.useVoucher))
 	mux.HandleFunc("POST /cards/{id}/unuse", s.requireUser(s.unuseVoucher))
-	mux.HandleFunc("GET /cards/{id}/checkout", s.requireUser(s.checkout))
+	mux.HandleFunc("GET /cards/{id}/checkout", s.checkout)
 	mux.HandleFunc("GET /cards/{id}/barcode", s.requireUser(s.barcode))
 	mux.HandleFunc("POST /cards/{id}/attachments", s.requireUser(s.attach))
 	mux.HandleFunc("GET /cards/{id}/attachments/{attachment}", s.requireUser(s.attachment))

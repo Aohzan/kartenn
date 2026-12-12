@@ -68,6 +68,12 @@ type cardPage struct {
 	FileError string
 	// MaxFiles and MaxFileSize bound the attachments.
 	MaxFiles, MaxFileSize int64
+	// Secrets are the codes shown at the checkout, empty for a card
+	// without codes.
+	Secrets card.Secrets
+	// Square tells whether the barcode is a matrix (QR, Data Matrix,
+	// Aztec): it is drawn smaller than a linear one.
+	Square bool
 }
 
 // transactionView is a spending with the avatar of who recorded it.
@@ -237,7 +243,10 @@ func (s *Server) card(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderCard(w http.ResponseWriter, r *http.Request, status int, c card.Card, fileError string) {
 	ctx := r.Context()
 	user := userFrom(ctx)
-	page := cardPage{Card: s.newCardView(c), FileError: fileError, MaxFiles: card.MaxFiles, MaxFileSize: card.MaxFileSize}
+	page := cardPage{
+		Card: s.newCardView(c), FileError: fileError, MaxFiles: card.MaxFiles, MaxFileSize: card.MaxFileSize,
+		Square: c.BarcodeFormat.Square(),
+	}
 	var err error
 	if c.HasNumber {
 		if page.Duplicates, err = s.opts.Cards.Duplicates(ctx, user.ID, c.ID); err != nil {
@@ -273,7 +282,33 @@ func (s *Server) renderCard(w http.ResponseWriter, r *http.Request, status int, 
 		s.cardError(w, r, err)
 		return
 	}
+	if c.HasCodes() {
+		if page.Secrets, err = s.opts.Cards.Secrets(ctx, user.ID, c.ID); err != nil {
+			s.cardError(w, r, err)
+			return
+		}
+		// The page shows the codes: who saw them, never the codes.
+		slog.InfoContext(ctx, "card codes shown", "card", c.ID, "user", user.ID)
+	}
 	s.render(w, r, status, "card", page)
+}
+
+// checkoutRedirectAge is how long browsers keep the redirection of the
+// former checkout screen: bounded, should the path serve again one day.
+const checkoutRedirectAge = 30 * 24 * time.Hour
+
+// checkout serves GET /cards/{id}/checkout, the former checkout screen:
+// the card page shows the codes now, old links and bookmarks go there.
+// The redirection holds nothing of a user: anyone gets it, then the card
+// page checks the session and the membership.
+func (s *Server) checkout(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(r.PathValue("id"))
+	if !ok {
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Cache-Control", "max-age="+strconv.Itoa(int(checkoutRedirectAge.Seconds())))
+	http.Redirect(w, r, cardPath(id), http.StatusMovedPermanently)
 }
 
 // readCard reads the card of the {id} of the path, or answers the error.

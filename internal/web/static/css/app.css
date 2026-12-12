@@ -1120,6 +1120,12 @@ a.wallet-row:hover {
   color: inherit;
 }
 
+/* Stands for a missing hero button, to keep the title centered. */
+.hero-space {
+  flex: none;
+  width: var(--tap);
+}
+
 .hero-button:hover {
   color: inherit;
   background: rgb(255 255 255 / 28%);
@@ -1538,82 +1544,23 @@ a.tile:hover {
   margin-top: 8px;
 }
 
-/* Checkout: the codes of a card, full screen in its brand color, for the
-   cashier. The barcode stays black on white. */
+/* Codes of a card, on the card page under its hero, in its brand color,
+   for the cashier. The barcode stays black on white. */
 
-.checkout-body .site-header,
-.checkout-body .site-footer,
-.checkout-body .skip-link {
-  display: none;
+.card-hero:has(+ .card-codes) {
+  padding-bottom: 8px;
 }
 
-.checkout-body .site-main {
-  max-width: none;
-  padding: 0;
-}
-
-.checkout {
+.card-codes {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 18px;
-  min-height: 100dvh;
-  padding: max(22px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  gap: 14px;
+  padding: 0 20px 56px;
   background: var(--brand);
   color: var(--on-brand);
 }
 
-.checkout > * {
-  width: 100%;
-  max-width: 28rem;
-  margin-right: auto;
-  margin-left: auto;
-}
-
-.checkout-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.checkout-round {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--tap);
-  height: var(--tap);
-  border: 1px solid rgb(255 255 255 / 30%);
-  border-radius: var(--radius-pill);
-  background: rgb(255 255 255 / 18%);
-  color: inherit;
-}
-
-.checkout-pill {
-  padding: 6px 12px;
-  border: 1px solid rgb(255 255 255 / 30%);
-  border-radius: 16px;
-  background: rgb(255 255 255 / 18%);
-  font-size: 13px;
-}
-
-.checkout-brand {
-  margin-top: 4px;
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
-  overflow-wrap: anywhere;
-}
-
-.checkout-sub {
-  margin-top: -10px;
-  font-size: 15px;
-  opacity: 0.9;
-}
-
-.checkout-warning {
+.codes-warning {
   padding: 10px 14px;
   border-radius: 14px;
   background: var(--ink);
@@ -1621,7 +1568,7 @@ a.tile:hover {
   font-weight: 600;
 }
 
-.checkout-frame {
+.codes-frame {
   padding: 10px;
   border: 1px solid rgb(255 255 255 / 35%);
   border-radius: 30px;
@@ -1629,7 +1576,7 @@ a.tile:hover {
 }
 
 /* Black on white whatever the theme, with the quiet zone of the PNG. */
-.checkout-code {
+.codes-code {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1640,7 +1587,7 @@ a.tile:hover {
   color: #000;
 }
 
-.checkout-barcode {
+.codes-barcode {
   display: block;
   width: 100%;
   height: auto;
@@ -1649,12 +1596,12 @@ a.tile:hover {
   image-rendering: pixelated;
 }
 
-.checkout-barcode-square {
+.codes-barcode-square {
   width: min(100%, 260px);
   max-height: none;
 }
 
-.checkout-number {
+.codes-number {
   font-family: var(--font-mono);
   font-size: 20px;
   letter-spacing: 0.04em;
@@ -1662,17 +1609,23 @@ a.tile:hover {
   overflow-wrap: anywhere;
 }
 
-.checkout-tools {
+.codes-tools {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
   gap: 8px;
 }
 
-.checkout-tools:empty {
-  display: none;
+.codes-pill {
+  padding: 6px 12px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 18%);
+  font-size: 13px;
 }
 
-.checkout-button {
+.codes-button {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
@@ -1687,13 +1640,13 @@ a.tile:hover {
   cursor: pointer;
 }
 
-.checkout-button-light {
+.codes-button-light {
   border: 0;
   background: #fff;
   color: var(--ink);
 }
 
-.checkout-pin summary {
+.codes-pin summary {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1702,32 +1655,32 @@ a.tile:hover {
   cursor: pointer;
 }
 
-.checkout-pin summary::-webkit-details-marker {
+.codes-pin summary::-webkit-details-marker {
   display: none;
 }
 
-.checkout-pin-label {
+.codes-pin-label {
   font-size: 12px;
   opacity: 0.85;
 }
 
-.checkout-pin-hidden {
+.codes-pin-hidden {
   flex: 1;
   font-family: var(--font-mono);
   font-size: 26px;
   letter-spacing: 0.2em;
 }
 
-.checkout-pin[open] .checkout-pin-hidden,
-.checkout-pin[open] summary .checkout-button {
+.codes-pin[open] .codes-pin-hidden,
+.codes-pin[open] summary .codes-button {
   display: none;
 }
 
-.checkout-pin[open] summary {
+.codes-pin[open] summary {
   padding-bottom: 0;
 }
 
-.checkout-pin-row {
+.codes-pin-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1735,34 +1688,47 @@ a.tile:hover {
   padding: 0 10px 6px;
 }
 
-.checkout-pin-value {
+.codes-pin-value {
   font-family: var(--font-mono);
   font-size: 26px;
   letter-spacing: 0.2em;
   overflow-wrap: anywhere;
 }
 
-.checkout-action-form {
+/* Spending from the card page: the amount, then the balance after it. */
+.quick-spend {
   display: flex;
-  margin-top: auto;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.checkout-action {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
+.quick-spend-amount {
   min-height: 60px;
-  margin-top: auto;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--lime);
-  font: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.quick-spend-amount::placeholder {
+  color: var(--line);
+}
+
+.quick-spend .spend-after {
+  text-align: left;
+}
+
+.quick-spend-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+a.choice {
+  color: var(--ink);
+}
+
+a.choice:hover {
+  background: var(--paper-sunken);
 }
 
 .action-secondary {
@@ -2180,7 +2146,7 @@ button.choice {
   margin-top: 8px;
 }
 
-.checkout-offline {
+.offline-banner {
   padding: 8px 14px;
   border-radius: 14px;
   background: var(--ink);

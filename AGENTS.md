@@ -41,7 +41,7 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/mcpserver/` | The MCP server (`modelcontextprotocol/go-sdk`), mounted by `internal/web` at `/mcp`: Streamable HTTP, stateless, JSON responses, behind `auth.RequireBearerToken` with the API keys. Tools registered with `addTool` (arguments decoded and checked by Kartenn, not by the SDK, so that no error repeats a value; errors mapped by `errorText`; every call logged), read tools (`read.go`), write tools (`write.go`), catalog write tools (`catalog.go`), the upload URLs (`upload.go`, `POST /mcp/upload/{token}`) the prompt (`prompt.go`) and the rate limits (`limit.go`: token buckets per key and per address of the failed attempts); `readOnly` hides the write tools and the prompt from a read-only key |
 | `internal/money/` | `Parse`, the amounts typed in euros, into cents; `ParsePercent`, the discounts in percent, into thousandths |
 | `internal/barcode/` | The formats drawn (`boombuler/barcode`), `Check` of a value, `PNG` black on white with a quiet zone. Its errors never repeat a value |
-| `internal/web/` | Routes, security headers, web app manifest, service worker and offline page (`pwa.go`, `sw.js`), offline copy of the cards (`snapshot.go`), settings page (`settings.go`), API keys page (`apikeys.go`, the new key carried once to the page by a short-lived cookie, as invite links), push subscriptions of the devices (`push.go`, JSON, `requireSession`), login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`), spending pages (`spend.go`), attachment upload and download (`attachments.go`), checkout screen and barcode PNG (`checkout.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it but for the offline features; `pwa.js`, `snapshot.js`, `offline.js`, `push.js` and `settings.js` are ES modules) |
+| `internal/web/` | Routes, security headers, web app manifest, service worker and offline page (`pwa.go`, `sw.js`), offline copy of the cards (`snapshot.go`), settings page (`settings.go`), API keys page (`apikeys.go`, the new key carried once to the page by a short-lived cookie, as invite links), push subscriptions of the devices (`push.go`, JSON, `requireSession`), login pages and session cookies (`auth.go`), wallet and invite pages (`wallets.go`), home and card pages (`cards.go`, `/cards/{id}/checkout`, the former checkout screen, redirects to the card page), spending pages (`spend.go`), attachment upload and download (`attachments.go`), barcode PNG (`barcode.go`), brand pages, logos and `/brands.css` (`brands.go`), provider and offer pages (`offers.go`), `templates/` (`layout.html` with the shared `brand-tile`, `catalog-tabs` and `offer-meta`, which takes `(args "L" $.L "Offer" .)`, one file per page defining `title` and `main`; `error.html` for the translated 403, 404, 405 and 500), `static/` (CSS, self-hosted fonts with their OFL licenses, icons, `js/` loaded with `defer` by the pages that need it, each page working without it but for the offline features; `pwa.js`, `snapshot.js`, `offline.js`, `push.js` and `settings.js` are ES modules) |
 | `internal/web/jstest/` | `node --test` of `static/js/snapshot.js`, `static/js/push.js`, `static/js/pwa.js` (imported again per page, with a query string) and of `sw.js` (run in a `node:vm` context), browser APIs replaced by small fakes: no npm dependency, no DOM. `TestScriptsFindTheirElements` checks that the data attributes the page scripts look for are in their pages |
 | `dev/` | Local development: `compose.yaml` runs Dex with `dex.yaml` (client `kartenn`, user `alice@example.org` / `password`); `icons/` draws the PNG icons of the manifest from the mark of `favicon.svg` (`mise run icons`) |
 | `Dockerfile` | Static build, `distroless/static:nonroot`, data in `/data`. Podman drops `HEALTHCHECK` from OCI images: a compose file sets `healthcheck: test: ["CMD", "/usr/local/bin/kartenn", "healthcheck"]` itself |
@@ -145,7 +145,7 @@ cards from confirmation emails. Status: early development, nothing released.
   last 4 characters stay readable when the number has at least 8. Each
   ciphertext's purpose names its column and card id, so it opens in its row
   only. Pages show the codes only to the
-  members, on the edit form and the checkout screen.
+  members, on the card page and the edit form.
 - Attachments: PDF and images sniffed from the content (never the client's
   type), `card.MaxFileSize` and `card.MaxFiles` per card. The upload is
   read in memory (no `ParseMultipartForm`, which spills to temporary
@@ -262,16 +262,26 @@ cards from confirmation emails. Status: early development, nothing released.
   another page blocks the database), a 401 and opting out erase it with the
   opt-in; `clear` bumps a generation in localStorage, and a refresh running
   meanwhile in any page drops what it fetched. `/offline`, the same page for
-  everyone, shows the list or the checkout screen of `/cards/{id}/checkout`
-  from it, read only, in the brand colors set with `style.setProperty`
-  (CSSOM, which the CSP allows; checked as `#rrggbb` first). With a copy,
-  the worker shows it for `/` and the checkout screens when the network is
-  silent for `NETWORK_TIMEOUT`. The README documents the trade-off: keep
+  everyone, shows the list or the card of `/cards/{id}` (also under the
+  former `/cards/{id}/checkout`) from it, in the layout of the card page,
+  read only, in the brand colors set with `style.setProperty` (CSSOM, which
+  the CSP allows; checked as `#rrggbb` first). With a copy, the worker
+  shows it for `/` and the pages of the cards in the copy (their ids in
+  the cache, `INDEX`) when the network is silent for `NETWORK_TIMEOUT`,
+  but not for the page that follows a POST navigation. The README documents the trade-off: keep
   it in step.
 - Barcodes are always drawn black on white, whatever the theme, by the
-  server (`/cards/{id}/barcode`, `no-store`). The checkout screen keeps the
-  PIN in a `<details>` and the screen awake (`js/checkout.js`); viewing the
-  codes is logged with the card and user ids, never the codes.
+  server (`/cards/{id}/barcode`, `no-store`). Opening a card shows its
+  codes under its hero, in the brand color: barcode, number, the PIN in a
+  `<details>`, copy buttons, and keeps the screen awake (`js/wake.js`).
+  This is wanted: the codes are what a card is opened for, so every open of
+  a card page with codes logs "card codes shown" and takes the wake lock.
+  The spending is entered on the page (`quick-spend`, posting to
+  `/cards/{id}/transactions` without a day: the server takes today in
+  `KARTENN_TIMEZONE` when the form has no `on` field; the keypad page
+  `/cards/{id}/spend` adds a note or another day). Both spending forms are
+  sent once (`js/keypad.js`). Showing the codes (card page, edit form,
+  barcode PNG) is logged with the card and user ids, never the codes.
 - In templates, no attribute name may start with `on` after an optional
   `data-` (`data-on`, `data-online`): `html/template` escapes its value as
   JavaScript.

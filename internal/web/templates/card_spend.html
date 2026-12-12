@@ -11,7 +11,7 @@
 <form class="spend-form" method="post" action="/cards/{{$card.ID}}/transactions" data-keypad data-balance="{{$card.Balance}}" data-lang="{{.L.Lang}}" data-decimal="{{.L.T "format.decimal"}}" data-after="{{.L.T "spend.after" "%s"}}" data-over="{{.L.T "spend.over" "%s"}}">
 <label class="visually-hidden" for="amount">{{.L.T "spend.amount"}}</label>
 <input class="spend-amount amount" id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off" required value="{{.Data.Amount}}" placeholder="{{.L.T "spend.amount.placeholder"}}"{{with index $e "amount"}} aria-invalid="true" aria-describedby="amount-error"{{end}}>
-<p class="spend-after" id="spend-after" aria-live="polite">{{.L.T "spend.balance" (.L.Money $card.Balance)}}</p>
+<p class="spend-after" id="spend-after" aria-live="polite" aria-atomic="true">{{.L.T "spend.balance" (.L.Money $card.Balance)}}</p>
 {{with index $e "amount"}}<p class="field-error" id="amount-error">{{$.L.T .}}</p>{{end}}
 <label class="field-label" for="note">{{.L.T "spend.note"}}</label>
 <input class="field" id="note" name="note" type="text" maxlength="200" autocomplete="off" value="{{.Data.Note}}" placeholder="{{.L.T "spend.note.placeholder"}}"{{with index $e "note"}} aria-invalid="true" aria-describedby="note-error"{{end}}>

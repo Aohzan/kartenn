@@ -6,42 +6,7 @@ import (
 	"strconv"
 
 	"github.com/Aohzan/kartenn/internal/barcode"
-	"github.com/Aohzan/kartenn/internal/card"
 )
-
-// checkoutPage is the Data of templates/card_checkout.html: the codes of a
-// card, large, for the cashier.
-type checkoutPage struct {
-	Card    cardView
-	Secrets card.Secrets
-	// Square tells whether the barcode is a matrix (QR, Data Matrix,
-	// Aztec): it is drawn smaller than a linear one.
-	Square bool
-}
-
-// checkout serves GET /cards/{id}/checkout.
-func (s *Server) checkout(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	user := userFrom(ctx)
-	c, ok := s.readCard(w, r)
-	if !ok {
-		return
-	}
-	if !c.HasCodes() {
-		s.renderError(w, r, http.StatusNotFound)
-		return
-	}
-	secrets, err := s.opts.Cards.Secrets(ctx, user.ID, c.ID)
-	if err != nil {
-		s.cardError(w, r, err)
-		return
-	}
-	// Who saw the codes of which card, never the codes.
-	slog.InfoContext(ctx, "card codes shown", "card", c.ID, "user", user.ID)
-	s.render(w, r, http.StatusOK, "card_checkout", checkoutPage{
-		Card: s.newCardView(c), Secrets: secrets, Square: c.BarcodeFormat.Square(),
-	})
-}
 
 // barcode serves GET /cards/{id}/barcode: the PNG of the barcode, black on
 // white whatever the theme.

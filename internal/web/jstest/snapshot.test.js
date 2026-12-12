@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 
 import {
   CACHE,
+  INDEX,
   MAX_AGE,
   brandColors,
-  checkoutCard,
+  cardOfPath,
   clear,
   expired,
   keep,
@@ -23,6 +24,7 @@ import {
 const STORED = "kartenn.offline.stored";
 const GENERATION = "kartenn.offline.generation";
 const BARCODE = "https://kartenn.example.org/cards/7/barcode?v=2";
+const INDEX_URL = new URL(INDEX, "https://kartenn.example.org/").href;
 
 // fakeStorage is a localStorage.
 function fakeStorage() {
@@ -189,12 +191,14 @@ describe("brandColors", () => {
   });
 });
 
-describe("checkoutCard", () => {
-  it("finds the card of a checkout screen", () => {
-    assert.equal(checkoutCard("/cards/42/checkout"), 42);
-    assert.equal(checkoutCard("/cards/42"), null);
-    assert.equal(checkoutCard("/cards/42/checkout/x"), null);
-    assert.equal(checkoutCard("/"), null);
+describe("cardOfPath", () => {
+  it("finds the card of a card page, or of a former checkout screen", () => {
+    assert.equal(cardOfPath("/cards/42"), 42);
+    assert.equal(cardOfPath("/cards/42/checkout"), 42);
+    assert.equal(cardOfPath("/cards/42/edit"), null);
+    assert.equal(cardOfPath("/cards/42/checkout/x"), null);
+    assert.equal(cardOfPath("/cards/new"), null);
+    assert.equal(cardOfPath("/"), null);
   });
 });
 
@@ -268,7 +272,9 @@ describe("refresh", () => {
     const snapshot = await refresh("3");
     assert.equal(snapshot.count, "1 carte");
     assert.ok(snapshot.fetchedAt > 0);
-    assert.deepEqual([...caches.entries.keys()], [BARCODE]);
+    // The barcode, and the ids of the cards for the service worker.
+    assert.deepEqual([...caches.entries.keys()], [BARCODE, INDEX_URL]);
+    assert.deepEqual(await caches.entries.get(INDEX_URL).json(), [7]);
     assert.equal(localStorage.getItem(STORED), "3");
     assert.equal(localStorage.getItem("kartenn.offline.stale"), null);
     assert.equal((await read()).count, "1 carte");
@@ -278,7 +284,7 @@ describe("refresh", () => {
     globalThis.fetch = serve(log);
     caches.entries.set(BARCODE, png());
     await refresh("3");
-    assert.deepEqual(log, ["fetch /offline/cards", "db.put current"]);
+    assert.deepEqual(log, ["fetch /offline/cards", "db.put current", `cache.put ${INDEX_URL}`]);
   });
   it("drops what it fetched when the copy is erased meanwhile", async () => {
     await setOptIn(3, true);
