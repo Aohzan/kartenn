@@ -816,6 +816,35 @@ ORDER BY c.id`, userID, cardID)
 	return cards, rows.Err()
 }
 
+// FindByNumber returns the cards of the user's wallets whose number is
+// number once normalized, archived ones included: the duplicates of a card
+// to create.
+func (s *Store) FindByNumber(ctx context.Context, userID int64, number string) ([]Card, error) {
+	if s.keys == nil {
+		return nil, ErrNoKey
+	}
+	normalized := Normalize(number)
+	if normalized == "" {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+cardColumns+cardFrom+`
+WHERE c.number_hmac = $2
+ORDER BY c.id`, userID, s.keys.MAC([]byte(normalized)))
+	if err != nil {
+		return nil, fmt.Errorf("find cards by number: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var cards []Card
+	for rows.Next() {
+		c, err := scanCard(rows)
+		if err != nil {
+			return nil, fmt.Errorf("find cards by number: %w", err)
+		}
+		cards = append(cards, c)
+	}
+	return cards, rows.Err()
+}
+
 // SetArchived archives or unarchives a card of a wallet of which the user
 // is a member.
 func (s *Store) SetArchived(ctx context.Context, userID, cardID int64, archived bool) error {

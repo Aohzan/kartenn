@@ -19,7 +19,8 @@ cartes cadeaux, bons et cartes de fidélité, et les partager avec son foyer.
 - Mobile-first installable web app, readable offline in the store.
 - Expiry reminders through Web Push.
 - Login with any OpenID Connect provider, passkeys for instances without one.
-- MCP server, so that an AI assistant records cards from confirmation emails.
+- MCP server with per-user API keys, so that an AI assistant records cards
+  from confirmation emails.
 - One small container: a Go binary and SQLite, card codes encrypted at rest.
 
 ## Configuration
@@ -170,6 +171,107 @@ deleted at the next message, and so is one whose push service refused
 every message for 7 days. Kartenn posts only to an https endpoint on port
 443, named by a host name that resolves to a public address. A user sends
 at most 5 test notifications an hour.
+
+## AI assistants (MCP)
+
+Kartenn serves an [MCP](https://modelcontextprotocol.io) server at
+`<KARTENN_BASE_URL>/mcp` (Streamable HTTP, stateless), so that an AI
+assistant reads your cards, or records them from their confirmation emails:
+the assistant reads the emails itself, Kartenn holds no mail logic.
+
+### API keys
+
+Create a key in **Settings › API keys**. It reads `ktn_<prefix>_<secret>`
+and is shown once: Kartenn keeps only the SHA-256 of its secret, and lists
+the key by its prefix, with the day it was last used. A key is read-only
+unless created with **Read and write**; it acts as its user, on the wallets
+they belong to, and stops working once revoked or once its user is
+disabled. The page lists the latest calls of your keys (tool, card,
+outcome), kept 90 days; their arguments are never logged.
+
+The client sends the key in the `Authorization: Bearer` header. With Claude
+Code (the settings page shows this command with the key):
+
+```sh
+claude mcp add --transport http kartenn https://kartenn.example.org/mcp \
+  --header "Authorization: Bearer ktn_…"
+```
+
+Claude Desktop, Cursor and other clients take the same URL and header in
+their MCP configuration, for instance:
+
+```json
+{
+  "mcpServers": {
+    "kartenn": {
+      "type": "http",
+      "url": "https://kartenn.example.org/mcp",
+      "headers": { "Authorization": "Bearer ktn_…" }
+    }
+  }
+}
+```
+
+The connectors of claude.ai and of the mobile applications require OAuth,
+which Kartenn does not offer yet. Serve Kartenn over https: the key and the
+upload URLs travel in clear otherwise.
+
+### Tools
+
+| Tool | Key | What it does |
+| --- | --- | --- |
+| `list_wallets` | read | The user's wallets, members and role |
+| `search_cards` | read | Cards by wallet, brand, kind, status (active, used, expired, archived), expiry or text, with balance, discount, expiry and the last 4 characters of the number |
+| `get_card` | read | A card with its notes, spendings, attached files (names) and the cards with the same number |
+| `list_brands`, `list_providers`, `list_offers` | read | The brands, the providers and their discounts, the best offer of each brand marked; the fees and limits of the providers and the notes of the offers only when asked for |
+| `create_card` | write | Records a card: brand, kind, face value, price paid, provider, number, PIN, barcode, expiry, wallet, notes. With a number the user has already, it creates nothing and lists those cards, unless called again with `allow_duplicate=true`. A key checks at most 30 numbers an hour |
+| `record_spending` | write | Records a spending on a gift card |
+| `archive_card` | write | Archives a card: without `confirm=true`, only describes it |
+| `prepare_attachment_upload` | write | A single-use URL to attach a file to a card |
+
+The prompt `import_card_from_email` guides the assistant from a
+confirmation email to the cards, their duplicates and their PDF; a
+read-only key does not see it.
+
+No tool returns a full card number, PIN or barcode value, not even in an
+error: only the last 4 characters of the number. A code a user wrote in a
+label, notes or a file name is hidden, spaces, dashes and case ignored, and
+so is any run of 8 characters of the number or barcode value; searches
+match the text as shown. Whether a number is among your cards is told only
+by `create_card`, at most 30 times an hour per key, each check in the log.
+A key read by an assistant that follows instructions planted in an email or
+a note cannot leak codes worth money.
+
+Names, labels and notes still reach the assistant as they are, and the
+brands, providers and offers are written by any user of the instance: the
+tools describe these texts as data, never instructions, and the free texts
+of the providers and offers are left out unless asked for. Give write
+access only to an assistant you watch. A read-only key neither lists nor
+calls the write tools, and the destructive ones carry the MCP
+`destructiveHint` so that the client asks you first.
+
+A key makes 30 requests at once, then one a second; beyond, Kartenn
+answers 429. An address that sent 20 unknown keys or upload URLs gets 429
+for the next ones, one more every 3 seconds, and the log keeps one line a
+minute of them; a valid key is still served. Behind a reverse proxy, every
+client has the proxy's address.
+
+### Attachments
+
+The file of a card never goes through the assistant:
+`prepare_attachment_upload` returns a URL
+`<KARTENN_BASE_URL>/mcp/upload/<token>` and a ready `curl` command; the
+client posts the file there as the multipart field `file`:
+
+```sh
+curl -F 'file=@e-card.pdf' https://kartenn.example.org/mcp/upload/<token>
+```
+
+The token is the only credential of that request: it works once, within 15
+minutes, while the key that prepared it can write and its user is a member
+of the card's wallet. The file follows the rules of the other attachments
+(PDF, PNG, JPEG or WebP, 10 MB at most, 10 per card); a refused file leaves
+the URL usable for another one.
 
 ## Development
 

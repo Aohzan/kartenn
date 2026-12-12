@@ -389,6 +389,14 @@ func TestDuplicates(t *testing.T) {
 	if dups, err := f.store.Duplicates(ctx, bob, first); err != nil || len(dups) != 0 {
 		t.Errorf("duplicates of another's card = %v, %v", dups, err)
 	}
+	// Before a card is created: the cards of the user's wallets only.
+	found, err := f.store.FindByNumber(ctx, alice, "12345678 90123456789")
+	if err != nil || len(found) != 2 || found[0].ID != first || found[1].ID != second {
+		t.Errorf("FindByNumber = %v, %v", found, err)
+	}
+	if found, err := f.store.FindByNumber(ctx, alice, "--"); err != nil || len(found) != 0 {
+		t.Errorf("FindByNumber of no number = %v, %v", found, err)
+	}
 	if Normalize("ab-12 3") != "AB123" || last4("12-34 567-8") != "5678" || last4("1234-567") != "" || last4("1") != "" {
 		t.Error("Normalize or last4")
 	}

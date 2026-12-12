@@ -26,6 +26,7 @@ import (
 	"github.com/Aohzan/kartenn/internal/config"
 	"github.com/Aohzan/kartenn/internal/db"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/mcpserver"
 	"github.com/Aohzan/kartenn/internal/notify"
 	"github.com/Aohzan/kartenn/internal/secret"
 	"github.com/Aohzan/kartenn/internal/wallet"
@@ -152,15 +153,26 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
+	apiKeys := apikey.NewStore(database, nil)
+	wallets := wallet.NewStore(database, nil)
+	catalogs := catalog.NewStore(database, nil)
+	mcp, err := mcpserver.New(mcpserver.Options{
+		Version: version, BaseURL: cfg.BaseURL, Keys: apiKeys, Wallets: wallets, Cards: cards, Catalog: catalogs,
+		TimeZone: cfg.TimeZone,
+	})
+	if err != nil {
+		return err
+	}
 	app, err := web.New(web.Options{
 		Version: version,
 		BaseURL: cfg.BaseURL,
 		I18n:    bundle,
 		DB:      database,
 		Users:   auth.NewStore(database, nil),
-		Wallets: wallet.NewStore(database, nil),
-		Catalog: catalog.NewStore(database, nil),
-		APIKeys: apikey.NewStore(database, nil),
+		Wallets: wallets,
+		Catalog: catalogs,
+		APIKeys: apiKeys,
+		MCP:     mcp.Handler(),
 		Cards:   cards,
 		// The dates shown, as the days of the expiry reminders.
 		TimeZone: cfg.TimeZone,

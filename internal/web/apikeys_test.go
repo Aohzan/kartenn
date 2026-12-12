@@ -158,3 +158,27 @@ func TestAPIKeyMessagesAreKnown(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPIsMounted(t *testing.T) {
+	var got []string
+	mcp := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = append(got, r.URL.Path)
+	})
+	h := newTestServer(t, Options{MCP: mcp})
+	for _, target := range []string{"/mcp", "/mcp/upload/abc"} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, strings.NewReader("{}"))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || len(got) == 0 || got[len(got)-1] != target {
+			t.Errorf("POST %s: %d, MCP got %v", target, rec.Code, got)
+		}
+	}
+	// The page of another site cannot post to it.
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", strings.NewReader("{}"))
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || len(got) != 2 {
+		t.Errorf("cross-site POST: %d, MCP got %v", rec.Code, got)
+	}
+}

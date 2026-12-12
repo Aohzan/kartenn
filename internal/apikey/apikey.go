@@ -332,6 +332,18 @@ SELECT $1, $2, (SELECT id FROM cards WHERE id = $3), $4, $5, $6`,
 	return nil
 }
 
+// CountCalls counts the calls of a tool with a key since a time that did
+// not fail nor were denied.
+func (s *Store) CountCalls(ctx context.Context, keyID int64, tool string, since time.Time) (int, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM api_call_log
+WHERE key_id = $1 AND tool = $2 AND created_at >= $3 AND outcome IN ($4, $5)`,
+		keyID, tool, since.UTC(), OK, Preview).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count api calls: %w", err)
+	}
+	return n, nil
+}
+
 // Calls returns the latest calls made with the keys of the user, revoked
 // ones included, newest first: at most limit.
 func (s *Store) Calls(ctx context.Context, userID int64, limit int) ([]Call, error) {
