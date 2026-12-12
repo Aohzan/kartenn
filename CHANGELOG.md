@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/Aohzan/kartenn/compare/v0.6.0...v0.7.0) (2026-12-12)
+
+### Features
+
+* install Kartenn as a web app ([3173327](https://github.com/Aohzan/kartenn/commit/3173327ec3f3a48fff579383d9b993ad79b07e8a))
+* keep a read-only offline copy of the cards on the device ([6c9dcf2](https://github.com/Aohzan/kartenn/commit/6c9dcf2ce3432a03ea3b00fef5a678377c7c406a))
+
 ## [0.6.0](https://github.com/Aohzan/kartenn/compare/v0.5.0...v0.6.0) (2026-12-12)
 
 ### Features
