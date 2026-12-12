@@ -25,6 +25,7 @@
 <span class="brand-mark" aria-hidden="true"></span>
 <span class="brand-name">{{.L.T "app.name"}}</span>
 </a>
+</header>
 {{if .User}}
 <nav class="tabbar" aria-label="{{.L.T "nav.label"}}">
 <a class="tab" href="/"{{if or (eq .Page "home") (eq .Page "card") (eq .Page "card_delete") (eq .Page "card_spend")}} aria-current="page"{{end}}>{{.L.T "nav.cards"}}</a>
@@ -33,17 +34,18 @@
 <a class="tab-add" href="/cards/new" aria-label="{{.L.T "cards.new.title"}}" title="{{.L.T "cards.new.title"}}"{{if eq .Page "card_form"}} aria-current="page"{{end}}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
 </nav>
 {{end}}
+<main id="main" class="site-main">
+{{block "main" .}}{{end}}
+</main>
+<footer class="site-footer">
 {{with .User}}
 <form class="session" method="post" action="/auth/logout">
 <a class="session-user" href="/settings" title="{{$.L.T "settings.title"}}"{{if eq $.Page "settings"}} aria-current="page"{{end}}>{{.Name}}</a>
 <button class="button-ghost" type="submit">{{$.L.T "layout.logout"}}</button>
 </form>
 {{end}}
-</header>
-<main id="main" class="site-main">
-{{block "main" .}}{{end}}
-</main>
-<footer class="site-footer">{{.L.T "layout.version" .Version}}</footer>
+<p>{{.L.T "layout.version" .Version}}</p>
+</footer>
 </body>
 </html>
 {{end}}

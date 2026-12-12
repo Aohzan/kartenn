@@ -179,6 +179,11 @@ ul {
 }
 
 .site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
   padding-top: 20px;
   padding-bottom: max(24px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line-soft);
@@ -221,17 +226,18 @@ ul {
   text-transform: lowercase;
 }
 
-/* Session in the header: the user's name and the logout button. */
+/* Session in the footer: the user's name and the logout button. */
 .session {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-left: auto;
+  gap: 8px 12px;
+  min-width: 0;
 }
 
 .session-user {
   overflow: hidden;
-  max-width: 40vw;
+  max-width: 100%;
   color: var(--muted);
   font-size: 14px;
   text-overflow: ellipsis;
@@ -410,8 +416,8 @@ a.session-user[aria-current="page"] {
   transform: rotate(6deg);
 }
 
-/* Navigation: a floating glass bar at the bottom of phones, in the header
-   of larger screens. */
+/* Navigation: a floating glass bar at the bottom of the screen; the header
+   holds the logo only. */
 
 .tabbar {
   position: fixed;
@@ -1932,20 +1938,11 @@ button.choice {
 }
 
 @media (min-width: 720px) {
+  /* Centered, as wide as its tabs. */
   .tabbar {
-    position: static;
-    height: auto;
-    margin-left: 24px;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  body:has(.tabbar) {
-    padding-bottom: 0;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
   }
 
   .tab[aria-current="page"] {
@@ -1958,8 +1955,6 @@ button.choice {
   }
 
   .tab-add {
-    width: var(--tap);
-    height: var(--tap);
     margin-left: 8px;
   }
 
