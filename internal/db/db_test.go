@@ -100,7 +100,7 @@ func TestMigrateCreatesTheSchemaOnce(t *testing.T) {
 		}
 		versions = append(versions, v)
 	}
-	if !slices.Equal(versions, []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}) {
+	if !slices.Equal(versions, []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}) {
 		t.Fatalf("applied versions = %v, want [1 2 3 4 5 6 7 8 9 10 11 12 13]", versions)
 	}
 
@@ -323,6 +323,29 @@ func TestLogoUploadsMigrationKeepsTheUploads(t *testing.T) {
 	var n int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM api_uploads").Scan(&n); err != nil || n != 0 {
 		t.Errorf("uploads left: %d, %v", n, err)
+	}
+}
+
+func TestLogoHashMigrationHashesTheLogos(t *testing.T) {
+	ctx := t.Context()
+	db := openTest(t)
+	migrateUpTo(t, db, 13)
+	for _, q := range []string{
+		"INSERT INTO brands (id, name, name_key, color, logo, logo_type) VALUES (1, 'Ikea', 'ikea', '#0058a3', x'89504e47', 'image/png')",
+		"INSERT INTO brands (id, name, name_key, color) VALUES (2, 'Fnac', 'fnac', '#e1a925')",
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int64]string{1: naming.LogoHash([]byte("\x89PNG")), 2: ""} {
+		var hash string
+		if err := db.QueryRowContext(ctx, "SELECT logo_hash FROM brands WHERE id = $1", id).Scan(&hash); err != nil || hash != want {
+			t.Errorf("brand %d: logo_hash %q, want %q (%v)", id, hash, want, err)
+		}
 	}
 }
 

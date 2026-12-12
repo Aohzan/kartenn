@@ -172,6 +172,8 @@ func New(opts Options) (*Server, error) {
 		// brand is the class of an element in the color of a brand:
 		// {{brand .BrandID}}.
 		"brand": brandClass,
+		// logo is the URL of a brand's logo: {{logo .ID .LogoHash}}.
+		"logo": logoURL,
 		// monogram stands for a brand without a logo.
 		"monogram": monogram,
 		// args passes several values to a template: {{template "x" (args

@@ -39,7 +39,7 @@ type cardView struct {
 
 // LogoURL is the URL of the logo of the card's brand, empty without one.
 func (v cardView) LogoURL() string {
-	if v.BrandLogo == 0 {
+	if v.BrandLogo == "" {
 		return ""
 	}
 	return logoURL(v.BrandID, v.BrandLogo)

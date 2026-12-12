@@ -7,7 +7,7 @@
 <h1 class="hero-title">{{$b.Name}}</h1>
 <a class="hero-button" href="/brands/{{$b.ID}}/edit" aria-label="{{.L.T "brands.edit"}}" title="{{.L.T "brands.edit"}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></a>
 </div>
-{{if $b.HasLogo}}<img class="hero-logo" src="/brands/{{$b.ID}}/logo?v={{$b.Version}}" alt="{{.L.T "brands.logo.alt" $b.Name}}" width="72" height="72">{{end}}
+{{if $b.HasLogo}}<img class="hero-logo" src="{{logo $b.ID $b.LogoHash}}" alt="{{.L.T "brands.logo.alt" $b.Name}}" width="72" height="72">{{end}}
 <p class="hero-sub">{{.L.T "brands.barcode" (.L.T (printf "barcode.%s" $b.BarcodeFormat))}}</p>
 </header>
 <div class="card-body">

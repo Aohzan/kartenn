@@ -150,7 +150,7 @@ type OfferFilter struct {
 	BrandID, ProviderID int64
 }
 
-const offerSelect = `SELECT o.id, o.provider_id, p.name, b.id, b.name, b.color, b.barcode_format, b.logo_type, b.version,
+const offerSelect = `SELECT o.id, o.provider_id, p.name, b.id, b.name, b.color, b.barcode_format, b.logo_type, b.logo_hash, b.version,
     b.created_at, b.updated_at, o.discount, o.fee,
     coalesce(o.min_amount, 0), coalesce(o.max_amount, 0), o.notes, o.checked_on, o.version, o.created_at, o.updated_at
 FROM offers o
@@ -163,7 +163,7 @@ func scanOffer(row interface{ Scan(...any) error }) (Offer, error) {
 		format string
 	)
 	b := &o.Brand
-	err := row.Scan(&o.ID, &o.ProviderID, &o.ProviderName, &b.ID, &b.Name, &b.Color, &format, &b.LogoType, &b.Version,
+	err := row.Scan(&o.ID, &o.ProviderID, &o.ProviderName, &b.ID, &b.Name, &b.Color, &format, &b.LogoType, &b.LogoHash, &b.Version,
 		&b.CreatedAt, &b.UpdatedAt, &o.Discount, &o.Fee,
 		&o.MinAmount, &o.MaxAmount, &o.Notes, &o.CheckedOn, &o.Version, &o.CreatedAt, &o.UpdatedAt)
 	b.BarcodeFormat = barcode.Format(format)

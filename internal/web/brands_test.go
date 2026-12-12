@@ -7,12 +7,14 @@ import (
 	"image/png"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/Aohzan/kartenn/internal/catalog"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/naming"
 )
 
 // brandID returns the id of the brand of a name.
@@ -185,18 +187,19 @@ func TestBrandLogo(t *testing.T) {
 	}
 	mustSee(t, alice.upload(logo, "logo.png", img.Bytes()), brandPath(id))
 	page := alice.page(brandPath(id))
-	src := fmt.Sprintf(`src="/brands/%d/logo?v=2"`, id)
+	hash := naming.LogoHash(img.Bytes())
+	src := fmt.Sprintf(`src="/brands/%d/logo?v=%s"`, id, hash)
 	if !strings.Contains(page, src) || !strings.Contains(alice.page("/brands"), src) {
 		t.Errorf("brand page without its logo:\n%s", page)
 	}
-	rec := alice.do(http.MethodGet, logo+"?v=2", nil)
+	rec := alice.do(http.MethodGet, logo+"?v="+hash, nil)
 	h := rec.Header()
 	if rec.Code != http.StatusOK || rec.Body.Len() != img.Len() || h.Get("Content-Type") != "image/png" ||
 		h.Get("Cache-Control") != "private, max-age=31536000, immutable" || !strings.Contains(h.Get("Content-Security-Policy"), "sandbox") {
 		t.Errorf("logo: %d %v", rec.Code, h)
 	}
-	if rec := alice.do(http.MethodGet, logo+"?v=1", nil); rec.Header().Get("Cache-Control") != "private, no-cache" {
-		t.Errorf("logo of an old version: %v", rec.Header())
+	if rec := alice.do(http.MethodGet, logo+"?v=2", nil); rec.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Errorf("logo of another hash: %v", rec.Header())
 	}
 	// Removing it asks first.
 	if page := alice.page(logo + "/delete"); !strings.Contains(page, "Retirer le logo de Ikea ?") ||
@@ -251,17 +254,52 @@ func TestCardsShowTheLogoOfTheirBrand(t *testing.T) {
 		}
 	}
 	check("")
-	var img bytes.Buffer
-	if err := png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
-		t.Fatal(err)
-	}
-	mustSee(t, alice.upload(logo, "logo.png", img.Bytes()), brandPath(id))
-	check(fmt.Sprintf("/brands/%d/logo?v=2", id))
-	// An edit of the brand changes the URL of its logo.
+	first := pngLogo(t, 8)
+	mustSee(t, alice.upload(logo, "logo.png", first), brandPath(id))
+	src := fmt.Sprintf("/brands/%d/logo?v=%s", id, naming.LogoHash(first))
+	check(src)
+	// The URL names the image: an edit of the brand keeps it, another
+	// logo changes it.
 	mustSee(t, alice.post(brandPath(id), url.Values{"name": {"Ikea"}, "color": {"#ffda1a"}, "barcode_format": {"code128"}, "version": {"2"}}), brandPath(id))
-	check(fmt.Sprintf("/brands/%d/logo?v=3", id))
+	check(src)
+	second := pngLogo(t, 9)
+	mustSee(t, alice.upload(logo, "logo.png", second), brandPath(id))
+	check(fmt.Sprintf("/brands/%d/logo?v=%s", id, naming.LogoHash(second)))
 	mustSee(t, alice.post(logo+"/delete", nil), brandPath(id))
 	check("")
+}
+
+// pngLogo is a blank PNG of side pixels.
+func pngLogo(t *testing.T, side int) []byte {
+	t.Helper()
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewRGBA(image.Rect(0, 0, side, side))); err != nil {
+		t.Fatal(err)
+	}
+	return img.Bytes()
+}
+
+// TestLogoURLOfAReusedBrandID checks that a new brand that gets the id of
+// a deleted one never gets the URL of its logo, which browsers keep a
+// year, though its version starts again at 1.
+func TestLogoURLOfAReusedBrandID(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	old := alice.createBrand("Ikea", "#0058a3")
+	mustSee(t, alice.upload(brandPath(old)+"/logo", "logo.png", pngLogo(t, 8)), brandPath(old))
+	oldPage := alice.page(brandPath(old))
+	mustSee(t, alice.post(brandPath(old)+"/delete", nil), "/brands")
+	id := alice.createBrand("Fnac", "#e1a925")
+	if id != old {
+		t.Fatalf("brand id %d, want the deleted %d: the test relies on SQLite reusing it", id, old)
+	}
+	mustSee(t, alice.upload(brandPath(id)+"/logo", "logo.png", pngLogo(t, 9)), brandPath(id))
+	src := regexp.MustCompile(`/brands/\d+/logo\?v=[0-9a-f]+`)
+	before, after := src.FindString(oldPage), src.FindString(alice.page(brandPath(id)))
+	if before == "" || before == after {
+		t.Errorf("logo URL of the deleted brand %q, of the new one %q", before, after)
+	}
 }
 
 func TestBrandRoutesNeedALogin(t *testing.T) {
