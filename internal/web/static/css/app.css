@@ -244,8 +244,21 @@ ul {
   white-space: nowrap;
 }
 
-a.session-user:hover,
-a.session-user[aria-current="page"] {
+.session-user a {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.session-user a:hover,
+.session-user a[aria-current="page"] {
+  text-decoration: underline;
+}
+
+.footer-version {
+  color: inherit;
+}
+
+.footer-version:hover {
   color: var(--ink);
   text-decoration: underline;
 }

@@ -63,7 +63,7 @@ func verbs(msg string) []string {
 
 func TestT(t *testing.T) {
 	l := bundle(t).Locale("en")
-	if got := l.T("layout.version", "1.2.3"); got != "Version 1.2.3" {
+	if got := l.T("layout.version", "v1.2.3"); got != "Kartenn v1.2.3" {
 		t.Errorf("T with an argument = %q", got)
 	}
 	if got := l.T("no.such.key"); got != "no.such.key" {

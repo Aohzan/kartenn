@@ -40,11 +40,11 @@
 <footer class="site-footer">
 {{with .User}}
 <form class="session" method="post" action="/auth/logout">
-<a class="session-user" href="/settings" title="{{$.L.T "settings.title"}}"{{if eq $.Page "settings"}} aria-current="page"{{end}}>{{.Name}}</a>
+<p class="session-user">{{$.L.T "layout.signed_in_as"}} <a href="/settings" title="{{$.L.T "settings.title"}}"{{if eq $.Page "settings"}} aria-current="page"{{end}}>{{or .Name .Email}}</a></p>
 <button class="button-ghost" type="submit">{{$.L.T "layout.logout"}}</button>
 </form>
 {{end}}
-<p>{{.L.T "layout.version" .Version}}</p>
+<a class="footer-version" href="{{.Version.URL}}">{{.L.T "layout.version" .Version.Label}}</a>
 </footer>
 </body>
 </html>

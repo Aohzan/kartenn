@@ -98,6 +98,23 @@ func TestHealthz(t *testing.T) {
 	}
 }
 
+func TestFooterLinksTheVersion(t *testing.T) {
+	for version, want := range map[string]string{
+		"0.9.0":  `<a class="footer-version" href="https://github.com/Aohzan/kartenn/releases/tag/v0.9.0">Kartenn v0.9.0</a>`,
+		"v1.2.3": `<a class="footer-version" href="https://github.com/Aohzan/kartenn/releases/tag/v1.2.3">Kartenn v1.2.3</a>`,
+		"dev":    `<a class="footer-version" href="https://github.com/Aohzan/kartenn">Kartenn dev</a>`,
+		"pr-12":  `<a class="footer-version" href="https://github.com/Aohzan/kartenn">Kartenn pr-12</a>`,
+	} {
+		body := get(t, newTestServer(t, Options{Version: version}), "/login", nil).Body.String()
+		if !strings.Contains(body, want) {
+			t.Errorf("version %q: footer without %s:\n%s", version, want, body)
+		}
+		if strings.Contains(body, "/auth/logout") {
+			t.Errorf("version %q: logout form on a public page", version)
+		}
+	}
+}
+
 func TestWrongMethodGetsTheTranslatedPage(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/healthz", nil)

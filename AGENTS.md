@@ -323,6 +323,11 @@ cards from confirmation emails. Status: early development, nothing released.
   Bricolage Grotesque for amounts and titles, Geist for text, Geist Mono for
   numbers and PINs. The mockup is the claude.ai design canvas
   <https://claude.ai/artifact/6CeE9xj13h6bwUWiRLhtVE> (page "Maquette C").
+- Layout: the header holds the logo only, linking home; the navigation is
+  the floating glass bar at the bottom on every screen; the footer of every
+  page links the version (the tag page for a release, the repository for
+  `dev`) and, when logged in, names the user (link to the settings) next to
+  the logout button.
 - Pages: no inline script, style or event attribute, no third-party origin:
   the CSP is `'self'` only. Static files are referenced with
   `{{asset "css/app.css"}}`, which adds the content hash of the static tree

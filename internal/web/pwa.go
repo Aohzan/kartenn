@@ -101,7 +101,7 @@ func (s *Server) manifest(w http.ResponseWriter, r *http.Request) {
 func (s *Server) offlineDigest() (string, error) {
 	h := sha256.New()
 	for _, lang := range s.opts.I18n.Langs() {
-		page, err := s.execute("offline", pageData{L: s.opts.I18n.Locale(lang), Version: s.opts.Version, Page: "offline"})
+		page, err := s.execute("offline", pageData{L: s.opts.I18n.Locale(lang), Version: s.version, Page: "offline"})
 		if err != nil {
 			return "", fmt.Errorf("offline page: %w", err)
 		}
