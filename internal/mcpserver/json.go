@@ -307,13 +307,14 @@ type offerJSON struct {
 	Notes      string `json:"notes,omitempty"`
 	CheckedOn  string `json:"checked_on"`
 	// Best tells the best offer of its brand.
-	Best bool `json:"best,omitempty"`
+	Best    bool `json:"best,omitempty"`
+	Version int  `json:"version"`
 }
 
 func toOfferJSON(o catalog.Offer) offerJSON {
 	out := offerJSON{
 		ID: o.ID, Provider: o.ProviderName, ProviderID: o.ProviderID, Brand: o.Brand.Name, BrandID: o.Brand.ID,
-		Discount: percent(o.Discount), Notes: o.Notes, CheckedOn: day(o.CheckedOn),
+		Discount: percent(o.Discount), Notes: o.Notes, CheckedOn: day(o.CheckedOn), Version: o.Version,
 	}
 	if o.Fee != 0 {
 		out.Fee = amount(o.Fee)

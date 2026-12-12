@@ -438,6 +438,21 @@ upload URLs travel in clear otherwise.
 | `record_spending` | write | Records a spending on a gift card |
 | `archive_card` | write | Archives a card: without `confirm=true`, only describes it |
 | `prepare_attachment_upload` | write | A single-use URL to attach a file to a card |
+| `create_brand`, `update_brand` | write | Adds or changes a brand: name, color, usual barcode format |
+| `prepare_brand_logo_upload` | write | A single-use URL to set the logo of a brand |
+| `remove_brand_logo` | write | Removes the logo of a brand: without `confirm=true`, only describes it |
+| `create_provider`, `update_provider` | write | Adds or changes a provider: name, site, fees and limits |
+| `create_offer`, `update_offer` | write | Adds or changes the offer of a provider on a brand: discount in percent, fee, face values sold, day checked (today by default, at most tomorrow), notes |
+| `delete_offer` | write | Deletes an offer: without `confirm=true`, only describes it |
+
+The updates change only the fields given, and take the `version` the list
+tools return: a brand, provider or offer changed since is refused. So do
+the confirmations of `delete_offer` and `remove_brand_logo`, with the
+version their description returned. Like the pages, they act for the whole
+instance, record the key's user as the author, and log the old and new
+values. Their results leave out the fees and limits of a provider and the
+notes of an offer, unless the call set them or asks for them (`details`,
+`show_notes`).
 
 The prompt `import_card_from_email` guides the assistant from a
 confirmation email to the cards, their duplicates and their PDF; a
@@ -481,7 +496,12 @@ The token is the only credential of that request: it works once, within 15
 minutes, while the key that prepared it can write and its user is a member
 of the card's wallet. The file follows the rules of the other attachments
 (PDF, PNG, JPEG or WebP, 10 MB at most, 10 per card); a refused file leaves
-the URL usable for another one.
+the URL usable for another one, a server error does not.
+
+A brand logo goes the same way: `prepare_brand_logo_upload` returns the URL,
+and the image follows the rules of the brand page (PNG or JPEG, 256 KB and
+1024 pixels per side at most, decoded whole). It replaces the brand's logo
+for the whole instance, and records the key's user as the author.
 
 ## Development
 

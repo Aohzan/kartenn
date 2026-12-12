@@ -17,3 +17,16 @@ func TestParse(t *testing.T) {
 		}
 	}
 }
+
+func TestParsePercent(t *testing.T) {
+	for s, want := range map[string]int64{"8": 80, "7,5": 75, "7.5 %": 75, "0": 0, "99,9": 999, ",5": 5, "12 %": 120} {
+		if got, ok := ParsePercent(s); !ok || got != want {
+			t.Errorf("ParsePercent(%q) = %d, %v, want %d", s, got, ok, want)
+		}
+	}
+	for _, s := range []string{"", "%", "7,55", "-5", "1000", "abc", "7,5,5"} {
+		if got, ok := ParsePercent(s); ok {
+			t.Errorf("ParsePercent(%q) = %d, want an error", s, got)
+		}
+	}
+}

@@ -76,10 +76,13 @@ func TestProviders(t *testing.T) {
 	if _, err := f.store.DeleteBrand(ctx, brand); !errors.Is(err, ErrInUse) {
 		t.Errorf("delete a brand with offers: %v", err)
 	}
-	if _, err := f.store.DeleteOffer(ctx, offer); err != nil {
+	if _, err := f.store.DeleteOffer(ctx, offer, 2); !errors.Is(err, ErrConflict) {
+		t.Errorf("delete at another version: %v, want ErrConflict", err)
+	}
+	if _, err := f.store.DeleteOffer(ctx, offer, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.store.DeleteOffer(ctx, offer); !errors.Is(err, ErrNotFound) {
+	if _, err := f.store.DeleteOffer(ctx, offer, 0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("delete again: %v", err)
 	}
 	if _, err := f.store.DeleteProvider(ctx, id); err != nil {

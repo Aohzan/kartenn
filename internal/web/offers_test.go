@@ -267,17 +267,7 @@ func TestOfferMessagesAreKnown(t *testing.T) {
 	}
 }
 
-func TestParsePercent(t *testing.T) {
-	for s, want := range map[string]int64{"8": 80, "7,5": 75, "7.5 %": 75, "0": 0, "99,9": 999, ",5": 5, "12\u00a0%": 120} {
-		if got, ok := parsePercent(s); !ok || got != want {
-			t.Errorf("parsePercent(%q) = %d, %v, want %d", s, got, ok, want)
-		}
-	}
-	for _, s := range []string{"", "%", "7,55", "-5", "1000", "abc", "7,5,5"} {
-		if got, ok := parsePercent(s); ok {
-			t.Errorf("parsePercent(%q) = %d, want an error", s, got)
-		}
-	}
+func TestFormatPercent(t *testing.T) {
 	for milli, want := range map[int64]string{80: "8", 75: "7.5", 5: "0.5"} {
 		if got := formatPercent(milli); got != want {
 			t.Errorf("formatPercent(%d) = %q, want %q", milli, got, want)

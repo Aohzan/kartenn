@@ -395,7 +395,7 @@ func (s *Server) deleteOffer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	old, err := s.opts.Catalog.DeleteOffer(ctx, o.ID)
+	old, err := s.opts.Catalog.DeleteOffer(ctx, o.ID, 0)
 	if err != nil {
 		s.catalogError(w, r, err)
 		return
@@ -434,7 +434,7 @@ func (f offerFields) input() (catalog.OfferInput, map[string]string) {
 	if in.ProviderID, ok = parseID(f.Provider); !ok {
 		errs["provider"] = "offers.invalid.provider"
 	}
-	if in.Discount, ok = parsePercent(f.Discount); !ok {
+	if in.Discount, ok = money.ParsePercent(f.Discount); !ok {
 		errs["discount"] = "offers.invalid.discount"
 	}
 	for _, a := range []struct {
@@ -454,26 +454,6 @@ func (f offerFields) input() (catalog.OfferInput, map[string]string) {
 	}
 	in.CheckedOn = t
 	return in, errs
-}
-
-// parsePercent parses a percentage with at most one decimal, such as "8",
-// "7,5", "7.5 %", into thousandths.
-func parsePercent(s string) (int64, bool) {
-	s = strings.NewReplacer(" ", "", " ", "", " ", "", "%", "").Replace(s)
-	whole, frac, _ := strings.Cut(strings.Replace(s, ",", ".", 1), ".")
-	if whole == "" && frac == "" || len(frac) > 1 || len(whole) > 3 {
-		return 0, false
-	}
-	for _, part := range []string{whole, frac} {
-		for _, r := range part {
-			if r < '0' || r > '9' {
-				return 0, false
-			}
-		}
-	}
-	units, _ := strconv.ParseInt("0"+whole, 10, 64)
-	tenths, _ := strconv.ParseInt("0"+frac, 10, 64)
-	return units*10 + tenths, true
 }
 
 // formatPercent formats thousandths for an input: "8" or "7.5".

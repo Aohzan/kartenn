@@ -44,6 +44,7 @@ type fixture struct {
 	catalog *catalog.Store
 	srv     *httptest.Server
 	handler http.Handler
+	server  *Server
 
 	mu   sync.Mutex
 	now  time.Time
@@ -110,6 +111,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.server = s
 	f.handler = s.Handler()
 	f.srv = httptest.NewServer(f.handler)
 	t.Cleanup(f.srv.Close)

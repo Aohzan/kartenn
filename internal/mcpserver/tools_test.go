@@ -17,7 +17,12 @@ import (
 
 var (
 	readTools  = []string{"get_card", "list_brands", "list_offers", "list_providers", "list_wallets", "search_cards"}
-	writeTools = []string{"archive_card", "create_card", "prepare_attachment_upload", "record_spending"}
+	writeTools = []string{
+		"archive_card", "create_brand", "create_card", "create_offer", "create_provider", "delete_offer",
+		"prepare_attachment_upload", "prepare_brand_logo_upload", "record_spending", "remove_brand_logo",
+		"update_brand", "update_offer", "update_provider",
+	}
+	destructiveTools = []string{"archive_card", "delete_offer", "remove_brand_logo"}
 )
 
 func toolNames(t *testing.T, cs *mcp.ClientSession) []string {
@@ -107,7 +112,7 @@ func TestToolAnnotations(t *testing.T) {
 		a := tool.Annotations
 		write := slices.Contains(writeTools, tool.Name)
 		destructive := a.DestructiveHint != nil && *a.DestructiveHint
-		if a.ReadOnlyHint == write || destructive != (tool.Name == "archive_card") || tool.Description == "" {
+		if a.ReadOnlyHint == write || destructive != slices.Contains(destructiveTools, tool.Name) || tool.Description == "" {
 			t.Errorf("%s: %+v", tool.Name, a)
 		}
 	}
@@ -531,7 +536,7 @@ func TestUserTextsAreMarked(t *testing.T) {
 	}
 	for _, tool := range res.Tools {
 		marked := strings.HasSuffix(tool.Description, userTextsNote)
-		if want := tool.Name != "record_spending" && tool.Name != "prepare_attachment_upload"; marked != want {
+		if want := !slices.Contains([]string{"record_spending", "prepare_attachment_upload", "prepare_brand_logo_upload"}, tool.Name); marked != want {
 			t.Errorf("%s: marked %v, want %v", tool.Name, marked, want)
 		}
 	}

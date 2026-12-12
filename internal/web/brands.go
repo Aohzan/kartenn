@@ -420,7 +420,7 @@ func (s *Server) deleteLogo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.opts.Catalog.DeleteLogo(ctx, user.ID, b.ID); err != nil {
+	if err := s.opts.Catalog.DeleteLogo(ctx, user.ID, b.ID, 0); err != nil {
 		s.catalogError(w, r, err)
 		return
 	}
