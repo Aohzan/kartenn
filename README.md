@@ -67,7 +67,10 @@ the provider stays open, and the logged out page says so.
 
 Card numbers, PINs and barcode values are encrypted in the database with
 AES-256-GCM under `KARTENN_ENCRYPTION_KEY`; only the last 4 characters of a
-number of 8 or more stay readable. Without the key, Kartenn starts but refuses to create
+number of 8 or more stay readable. Attachments (PDF, PNG, JPEG or WebP, 10
+MB at most, 10 per card) are encrypted the same way in
+`KARTENN_DATA_DIR/attachments`: back that directory up with the database.
+Without the key, Kartenn starts but refuses to create
 cards, and once cards exist it refuses to start. Losing the key loses every
 code: keep it in a password manager, outside the data volume and its
 backups.
@@ -79,7 +82,7 @@ To change the key:
    encrypts with the new one.
 2. Run `kartenn rotate-key` with the same environment, such as
    `docker exec kartenn /usr/local/bin/kartenn rotate-key`: it encrypts
-   every code again with the new key.
+   every code and attachment again with the new key.
 3. Remove `KARTENN_ENCRYPTION_OLD_KEYS` and restart.
 
 Kartenn refuses to start when a code was encrypted by a key it was not

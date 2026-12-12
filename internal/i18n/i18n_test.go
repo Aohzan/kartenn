@@ -200,3 +200,26 @@ func TestPercent(t *testing.T) {
 		}
 	}
 }
+
+func TestSize(t *testing.T) {
+	b := bundle(t)
+	fr, en := b.Locale("fr"), b.Locale("en")
+	for _, tc := range []struct {
+		bytes  int64
+		fr, en string
+	}{
+		{1, "1\u00a0ko", "1 KB"},
+		{2048, "2\u00a0ko", "2 KB"},
+		{2049, "3\u00a0ko", "3 KB"},
+		{1 << 20, "1,0\u00a0Mo", "1.0 MB"},
+		{1572864, "1,5\u00a0Mo", "1.5 MB"},
+		{10 << 20, "10,0\u00a0Mo", "10.0 MB"},
+	} {
+		if got := fr.Size(tc.bytes); got != tc.fr {
+			t.Errorf("fr Size(%d) = %q, want %q", tc.bytes, got, tc.fr)
+		}
+		if got := en.Size(tc.bytes); got != tc.en {
+			t.Errorf("en Size(%d) = %q, want %q", tc.bytes, got, tc.en)
+		}
+	}
+}

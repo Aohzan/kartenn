@@ -54,6 +54,25 @@
 <span class="history-amount amount">+{{.L.Money $card.FaceValue}}</span>
 </li>
 </ul>{{end}}
+<h2 class="history-title" id="files">{{.L.T "cards.files"}}</h2>
+{{with .Data.Attachments}}<ul class="history">
+{{range .}}<li class="history-item">
+<a class="file-link" href="/cards/{{$card.ID}}/attachments/{{.ID}}" download aria-label="{{$.L.T "cards.files.download" .Name}}">
+<span class="avatar file-icon" aria-hidden="true">{{if eq .Type "application/pdf"}}PDF{{else}}IMG{{end}}</span>
+<span class="history-text"><span class="history-label">{{.Name}}</span>
+<span class="history-meta">{{$.L.Size .Size}} · {{$.L.Date (local .CreatedAt)}}</span></span>
+</a>
+<form method="post" action="/cards/{{$card.ID}}/attachments/{{.ID}}/delete"><button class="history-delete" type="submit" aria-label="{{$.L.T "cards.files.delete" .Name}}" title="{{$.L.T "cards.files.delete" .Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+</li>
+{{end}}</ul>{{end}}
+{{with .Data.FileError}}<p class="alert" role="alert">{{$.L.T .}}</p>{{end}}
+{{if lt (len .Data.Attachments) .Data.MaxFiles}}<form class="file-form" method="post" action="/cards/{{$card.ID}}/attachments" enctype="multipart/form-data">
+<label class="field-label" for="file">{{.L.T "cards.files.add"}}</label>
+<input class="field" id="file" name="file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" required aria-describedby="file-hint">
+<p class="field-hint" id="file-hint">{{.L.T "cards.files.hint" (.L.Size .Data.MaxFileSize)}}</p>
+<button class="button" type="submit">{{.L.T "cards.files.upload"}}</button>
+</form>
+{{else}}<p class="field-hint">{{.L.T "cards.files.full" .Data.MaxFiles}}</p>{{end}}
 <p class="card-meta">{{if $card.CreatedByName}}{{.L.T "cards.created_by" $card.CreatedByName (.L.Date (local $card.CreatedAt))}}{{else}}{{.L.T "cards.created" (.L.Date (local $card.CreatedAt))}}{{end}}</p>
 <div class="card-links">
 {{if $card.Archived}}<form method="post" action="/cards/{{$card.ID}}/unarchive"><button class="button-ghost" type="submit">{{.L.T "cards.unarchive"}}</button></form>

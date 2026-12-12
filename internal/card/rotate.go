@@ -14,6 +14,8 @@ type Rotation struct {
 	Codes int
 	// Numbers counts the HMACs of numbers computed again.
 	Numbers int
+	// Files counts the attachments sealed again.
+	Files int
 }
 
 // purposes are the purposes of the code columns, which codePurpose binds
@@ -26,8 +28,9 @@ var purposes = map[string]string{
 
 // RotateKey seals again with the current key every code that an older key
 // of the keyring sealed, and computes the HMAC of every number under the
-// current key, in one transaction: afterwards the old keys may go. A code
-// sealed by a key the keyring does not hold fails it all.
+// current key, in one transaction; then the attachments, one file at a
+// time. Afterwards the old keys may go. A code sealed by a key the keyring
+// does not hold fails it all; run again, it goes on where it stopped.
 func (s *Store) RotateKey(ctx context.Context) (Rotation, error) {
 	if s.keys == nil {
 		return Rotation{}, ErrNoKey
@@ -76,5 +79,9 @@ func (s *Store) RotateKey(ctx context.Context) (Rotation, error) {
 		r = Rotation{Codes: len(changes), Numbers: len(numbers)}
 		return nil
 	})
+	if err != nil {
+		return r, err
+	}
+	r.Files, err = s.rotateFiles(ctx)
 	return r, err
 }

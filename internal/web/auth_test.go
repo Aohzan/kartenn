@@ -123,7 +123,7 @@ func newApp(t *testing.T, o appOptions) *app {
 	a.h = newTestServer(t, Options{
 		Version: o.version, BaseURL: base, I18n: a.i18n,
 		Users: auth.NewStore(a.db, a.clock.Now), Wallets: wallet.NewStore(a.db, a.clock.Now),
-		Cards:    card.NewStore(a.db, keys, a.clock.Now),
+		Cards:    card.NewStore(a.db, keys, a.clock.Now).WithFiles(filepath.Join(t.TempDir(), "attachments")),
 		TimeZone: o.timeZone, Now: a.clock.Now, OIDC: oidc,
 	})
 	return a

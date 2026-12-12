@@ -24,9 +24,11 @@ type fixture struct {
 	keys *secret.Keyring
 	// keyBytes is the master key of keys.
 	keyBytes []byte
-	store    *Store
-	wallets  *wallet.Store
-	now      time.Time
+	// files is the directory of the attachments.
+	files   string
+	store   *Store
+	wallets *wallet.Store
+	now     time.Time
 }
 
 func newKey(t *testing.T) []byte {
@@ -52,7 +54,8 @@ func newFixture(t *testing.T) *fixture {
 	if f.keys, err = secret.NewKeyring(f.keyBytes); err != nil {
 		t.Fatal(err)
 	}
-	f.store = NewStore(database, f.keys, clock)
+	f.files = filepath.Join(t.TempDir(), "attachments")
+	f.store = NewStore(database, f.keys, clock).WithFiles(f.files)
 	f.wallets = wallet.NewStore(database, clock)
 	return f
 }

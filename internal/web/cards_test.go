@@ -1,10 +1,13 @@
 package web
 
 import (
+	"bytes"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -314,11 +317,14 @@ func TestCardsWithoutEncryptionKey(t *testing.T) {
 // cardRequest is a request of a card route.
 type cardRequest struct{ method, target string }
 
-// cardRoutes are the routes of a card and of its transaction, without the
-// form ones.
-func cardRoutes(id, transaction int64) []cardRequest {
+// cardRoutes are the routes of a card, of its transaction and of its
+// attachment, without the form ones.
+func cardRoutes(id, transaction, attachment int64) []cardRequest {
 	p := cardPath(id)
 	return []cardRequest{
+		{http.MethodGet, fmt.Sprintf("%s/attachments/%d", p, attachment)},
+		{http.MethodPost, fmt.Sprintf("%s/attachments/%d/delete", p, attachment)},
+		{http.MethodPost, p + "/attachments"},
 		{http.MethodGet, p},
 		{http.MethodGet, p + "/edit"},
 		{http.MethodGet, p + "/delete"},
@@ -354,16 +360,21 @@ func TestCardAuthorization(t *testing.T) {
 	evePersonal := a.personalID(t, "Eve")
 	mustSee(t, bob.post(cardPath(id)+"/transactions", url.Values{"amount": {"5"}, "on": {"2026-12-01"}}), cardPath(id))
 	transaction := a.transactionID(t, id)
+	mustSee(t, bob.upload(cardPath(id)+"/attachments", "e-card.pdf", pdfFile), cardPath(id))
+	attachment := a.attachmentID(t, id)
 
 	edit := giftForm(foyer)
 	edit.Set("version", "1")
 	edit.Set("amount", "1")
 	edit.Set("on", "2026-12-01")
-	routes := append(cardRoutes(id, transaction), cardRequest{http.MethodPost, cardPath(id)})
+	routes := append(cardRoutes(id, transaction, attachment), cardRequest{http.MethodPost, cardPath(id)})
 	for _, r := range routes {
 		if rec := send(eve, r, edit); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "Page introuvable") {
 			t.Errorf("non-member %s %s: %d, want 404", r.method, r.target, rec.Code)
 		}
+	}
+	if rec := eve.upload(cardPath(id)+"/attachments", "x.pdf", pdfFile); rec.Code != http.StatusNotFound {
+		t.Errorf("non-member uploads a file: %d, want 404", rec.Code)
 	}
 	// Nor can Eve add a card to Foyer, or move Alice's card to her wallet.
 	if rec := eve.post("/cards", giftForm(foyer)); rec.Code != http.StatusNotFound {
@@ -390,6 +401,17 @@ func TestCardAuthorization(t *testing.T) {
 	other := alice.createCard(giftForm(foyer))
 	if rec := alice.post(fmt.Sprintf("%s/transactions/%d/delete", cardPath(other), transaction), nil); rec.Code != http.StatusNotFound {
 		t.Errorf("transaction through another card: %d, want 404", rec.Code)
+	}
+	for _, r := range []cardRequest{
+		{http.MethodGet, fmt.Sprintf("%s/attachments/%d", cardPath(other), attachment)},
+		{http.MethodPost, fmt.Sprintf("%s/attachments/%d/delete", cardPath(other), attachment)},
+	} {
+		if rec := send(alice, r, nil); rec.Code != http.StatusNotFound {
+			t.Errorf("attachment through another card, %s %s: %d, want 404", r.method, r.target, rec.Code)
+		}
+	}
+	if got := alice.do(http.MethodGet, fmt.Sprintf("%s/attachments/%d", cardPath(id), attachment), nil); got.Code != http.StatusOK {
+		t.Errorf("the attachment is gone: %d", got.Code)
 	}
 	// Unknown and malformed ids are not found either.
 	for _, target := range []string{"/cards/9999", "/cards/0", "/cards/abc", "/cards/01", "/cards/9999/edit"} {
@@ -465,6 +487,9 @@ func TestCardMessagesAreKnown(t *testing.T) {
 	}
 	for _, key := range spendNotices {
 		keys = append(keys, key)
+	}
+	for _, p := range card.FileProblems {
+		keys = append(keys, "cards.invalid."+p)
 	}
 	for _, k := range card.Kinds {
 		keys = append(keys, "cards.kind."+string(k))
@@ -664,5 +689,136 @@ func TestUseAVoucher(t *testing.T) {
 	gift := alice.createCard(giftForm(a.personalID(t, "Alice")))
 	if rec := alice.post(cardPath(gift)+"/use", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("use a gift card: %d, want 404", rec.Code)
+	}
+}
+
+// A made-up PDF and PNG: enough for the sniffing.
+var (
+	pdfFile = []byte("%PDF-1.7\n% made-up e-card\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n")
+	pngFile = append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 2000)...)
+)
+
+// upload posts a file as the card page does.
+func (b *browser) upload(target, name string, data []byte) *httptest.ResponseRecorder {
+	b.t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, err := mw.CreateFormFile("file", name)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	if _, err := fw.Write(data); err != nil {
+		b.t.Fatal(err)
+	}
+	if err := mw.Close(); err != nil {
+		b.t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(b.t.Context(), http.MethodPost, target, &body)
+	return b.send(req, http.Header{"Content-Type": {mw.FormDataContentType()}, "Sec-Fetch-Site": {"same-origin"}})
+}
+
+// attachmentID returns the id of the last attachment of a card.
+func (a *app) attachmentID(t *testing.T, cardID int64) int64 {
+	t.Helper()
+	var id int64
+	if err := a.db.QueryRowContext(t.Context(), "SELECT max(id) FROM attachments WHERE card_id = $1", cardID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestAttachments(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	id := alice.createCard(giftForm(a.personalID(t, "Alice")))
+	page := alice.page(cardPath(id))
+	for _, want := range []string{`enctype="multipart/form-data"`, `accept="application/pdf,image/png,image/jpeg,image/webp"`, "10,0\u00a0Mo au plus"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("card page without %q:\n%s", want, page)
+		}
+	}
+
+	mustSee(t, alice.upload(cardPath(id)+"/attachments", "Carte à offrir.pdf", pdfFile), cardPath(id))
+	pdf := a.attachmentID(t, id)
+	mustSee(t, alice.upload(cardPath(id)+"/attachments", "../photo.png", pngFile), cardPath(id))
+	png := a.attachmentID(t, id)
+	page = alice.page(cardPath(id))
+	for _, want := range []string{
+		fmt.Sprintf(`href="/cards/%d/attachments/%d" download`, id, pdf), "Carte à offrir.pdf", ">PDF<", "photo.png", ">IMG<", "2\u00a0ko · 01/12/2026",
+		fmt.Sprintf(`action="/cards/%d/attachments/%d/delete"`, id, png),
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("card page without %q:\n%s", want, page)
+		}
+	}
+
+	rec := alice.do(http.MethodGet, fmt.Sprintf("%s/attachments/%d", cardPath(id), pdf), nil)
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), pdfFile) {
+		t.Fatalf("download: %d, %d bytes", rec.Code, rec.Body.Len())
+	}
+	for header, want := range map[string]string{
+		"Content-Type":            "application/pdf",
+		"Content-Disposition":     "attachment; filename*=utf-8''Carte%20%C3%A0%20offrir.pdf",
+		"Content-Length":          strconv.Itoa(len(pdfFile)),
+		"Cache-Control":           "no-store",
+		"X-Content-Type-Options":  "nosniff",
+		"Content-Security-Policy": "default-src 'none'; sandbox",
+	} {
+		if got := rec.Header().Get(header); got != want {
+			t.Errorf("download %s = %q, want %q", header, got, want)
+		}
+	}
+	if got := alice.do(http.MethodGet, fmt.Sprintf("%s/attachments/%d", cardPath(id), png), nil).Header().Get("Content-Disposition"); got != `attachment; filename=photo.png` {
+		t.Errorf("Content-Disposition of the PNG = %q", got)
+	}
+
+	// Refused uploads stay on the card page with the reason.
+	for name, tc := range map[string]struct {
+		rec    *httptest.ResponseRecorder
+		status int
+		text   string
+	}{
+		"html":    {alice.upload(cardPath(id)+"/attachments", "page.pdf", []byte("<!DOCTYPE html><script>alert(1)</script>")), http.StatusBadRequest, "Seuls les PDF"},
+		"empty":   {alice.upload(cardPath(id)+"/attachments", "empty.pdf", nil), http.StatusBadRequest, "Choisissez un fichier"},
+		"no file": {alice.post(cardPath(id)+"/attachments", url.Values{"file": {"x"}}), http.StatusBadRequest, "Choisissez un fichier"},
+		"large":   {alice.upload(cardPath(id)+"/attachments", "big.pdf", append(append([]byte{}, pdfFile...), make([]byte, card.MaxFileSize)...)), http.StatusRequestEntityTooLarge, "trop lourd"},
+		"limit":   {alice.upload(cardPath(id)+"/attachments", "big.pdf", append(append([]byte{}, pdfFile...), make([]byte, card.MaxFileSize-len(pdfFile)+1)...)), http.StatusRequestEntityTooLarge, "trop lourd"},
+	} {
+		if tc.rec.Code != tc.status || !strings.Contains(tc.rec.Body.String(), tc.text) || !strings.Contains(tc.rec.Body.String(), "Carte à offrir.pdf") {
+			t.Errorf("%s: %d, want %d with %q\n%s", name, tc.rec.Code, tc.status, tc.text, tc.rec.Body)
+		}
+	}
+	// Exactly the limit passes.
+	mustSee(t, alice.upload(cardPath(id)+"/attachments", "max.pdf", append(append([]byte{}, pdfFile...), make([]byte, card.MaxFileSize-len(pdfFile))...)), cardPath(id))
+
+	// Deleting an attachment, then the card, removes them.
+	mustSee(t, alice.post(fmt.Sprintf("%s/attachments/%d/delete", cardPath(id), png), nil), cardPath(id))
+	if rec := alice.do(http.MethodGet, fmt.Sprintf("%s/attachments/%d", cardPath(id), png), nil); rec.Code != http.StatusNotFound {
+		t.Errorf("deleted attachment: %d, want 404", rec.Code)
+	}
+	mustSee(t, alice.post(cardPath(id)+"/delete", nil), "/")
+	if rec := alice.do(http.MethodGet, fmt.Sprintf("%s/attachments/%d", cardPath(id), pdf), nil); rec.Code != http.StatusNotFound {
+		t.Errorf("attachment of a deleted card: %d, want 404", rec.Code)
+	}
+	var left int
+	if err := a.db.QueryRowContext(t.Context(), "SELECT count(*) FROM attachments").Scan(&left); err != nil || left != 0 {
+		t.Errorf("attachments left: %d, %v", left, err)
+	}
+}
+
+func TestAttachmentsAreBounded(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	id := alice.createCard(giftForm(a.personalID(t, "Alice")))
+	for range card.MaxFiles {
+		mustSee(t, alice.upload(cardPath(id)+"/attachments", "e-card.pdf", pdfFile), cardPath(id))
+	}
+	if page := alice.page(cardPath(id)); strings.Contains(page, "multipart/form-data") || !strings.Contains(page, "maximum de 10 documents") {
+		t.Errorf("full card page:\n%s", page)
+	}
+	if rec := alice.upload(cardPath(id)+"/attachments", "e-card.pdf", pdfFile); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "déjà le maximum") {
+		t.Errorf("one file too many: %d", rec.Code)
 	}
 }

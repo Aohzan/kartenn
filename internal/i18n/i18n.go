@@ -87,6 +87,18 @@ func (l *Locale) Percent(milli int64) string {
 	return sign + fmt.Sprintf(l.T("format.percent"), n)
 }
 
+// Size formats a file size in bytes with the format.size.kb message below
+// a megabyte, rounded up, else format.size.mb with one decimal: 2048 is
+// "2 ko" in French, 1572864 is "1,5 Mo".
+func (l *Locale) Size(bytes int64) string {
+	const kb, mb = 1 << 10, 1 << 20
+	if bytes < mb {
+		return fmt.Sprintf(l.T("format.size.kb"), l.number((bytes+kb-1)/kb))
+	}
+	tenths := (bytes*10 + mb/2) / mb
+	return fmt.Sprintf(l.T("format.size.mb"), l.number(tenths/10)+l.T("format.decimal")+strconv.FormatInt(tenths%10, 10))
+}
+
 // number formats a non-negative integer with the format.thousands
 // separator.
 func (l *Locale) number(n int64) string {
