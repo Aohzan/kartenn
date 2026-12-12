@@ -117,7 +117,7 @@ func (inv Invalid) Error() string {
 var Problems = []string{
 	"wallet", "wallet.move", "expires_on", "kind", "brand", "label", "face_value", "price_paid",
 	"number", "number.required", "pin", "barcode_format", "barcode_value", "barcode_value.required", "notes",
-	"face_value.spent",
+	"face_value.spent", "provider",
 }
 
 // Card is a card as a member of its wallet sees it, without its secrets.
@@ -131,7 +131,11 @@ type Card struct {
 	// BrandID is the card's brand, Brand its name.
 	BrandID int64
 	Brand   string
-	Label   string
+	// ProviderID is the provider the card was bought from, 0 when unknown;
+	// ProviderName its name.
+	ProviderID   int64
+	ProviderName string
+	Label        string
 	// FaceValue is in cents, 0 for a loyalty card.
 	FaceValue int64
 	// PricePaid is in cents, nil when unknown.
@@ -266,7 +270,9 @@ type Input struct {
 	WalletID int64
 	Kind     Kind
 	// Brand is the name of the card's brand, created when there is none.
-	Brand         string
+	Brand string
+	// ProviderID is the provider the card was bought from, 0 when unknown.
+	ProviderID    int64
 	Label         string
 	FaceValue     int64
 	PricePaid     *int64
@@ -301,9 +307,12 @@ func (in *Input) clean() Invalid {
 		if in.PricePaid != nil && (*in.PricePaid < 0 || *in.PricePaid > MaxAmount) {
 			inv["price_paid"] = "price_paid"
 		}
+		if in.ProviderID < 0 {
+			inv["provider"] = "provider"
+		}
 	} else {
 		// A loyalty card is a number and a barcode.
-		in.FaceValue, in.PricePaid, in.ExpiresOn, in.PIN = 0, nil, time.Time{}, ""
+		in.FaceValue, in.PricePaid, in.ExpiresOn, in.PIN, in.ProviderID = 0, nil, time.Time{}, "", 0
 	}
 	if !in.ExpiresOn.IsZero() {
 		y, m, d := in.ExpiresOn.Date()
@@ -441,14 +450,14 @@ func (s *Store) Create(ctx context.Context, userID int64, in Input) (int64, erro
 		}
 		now := s.now().UTC()
 		var err error
-		if brand, err = s.ensureBrand(ctx, tx, userID, in); err != nil {
+		if brand, err = s.linkCatalog(ctx, tx, userID, in); err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, `INSERT INTO cards (wallet_id, kind, brand_id, label, face_value, price_paid, currency,
-    expires_on, barcode_format, notes, created_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+		err = tx.QueryRowContext(ctx, `INSERT INTO cards (wallet_id, kind, brand_id, provider_id, label, face_value, price_paid,
+    currency, expires_on, barcode_format, notes, created_by, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)
 RETURNING id`,
-			in.WalletID, in.Kind, brand.id, in.Label, nullAmount(in.FaceValue), in.PricePaid, Currency,
+			in.WalletID, in.Kind, brand.id, nullID(in.ProviderID), in.Label, nullAmount(in.FaceValue), in.PricePaid, Currency,
 			nullDate(in.ExpiresOn), in.BarcodeFormat, in.Notes, userID, now).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("create card: %w", err)
@@ -478,10 +487,21 @@ type newBrand struct {
 	dropped int64
 }
 
-// ensureBrand finds or creates the brand of the input, and locks it.
-func (s *Store) ensureBrand(ctx context.Context, tx *sql.Tx, userID int64, in Input) (newBrand, error) {
+// linkCatalog finds or creates the brand of the input, and locks it, then
+// its provider: neither is deleted before tx ends.
+func (s *Store) linkCatalog(ctx context.Context, tx *sql.Tx, userID int64, in Input) (newBrand, error) {
 	id, created, err := catalog.EnsureBrand(ctx, tx, userID, in.Brand, in.BarcodeFormat, s.now())
-	return newBrand{id: id, created: created}, err
+	if err != nil {
+		return newBrand{}, err
+	}
+	if in.ProviderID != 0 {
+		if err := catalog.LockProvider(ctx, tx, in.ProviderID); errors.Is(err, catalog.ErrNotFound) {
+			return newBrand{}, Invalid{"provider": "provider"}
+		} else if err != nil {
+			return newBrand{}, err
+		}
+	}
+	return newBrand{id: id, created: created}, nil
 }
 
 // log logs the creation of the brand, and the deletion of the brand the
@@ -543,17 +563,17 @@ func (s *Store) Update(ctx context.Context, userID, cardID int64, version int, i
 				return notFound(err)
 			}
 		}
-		if brand, err = s.ensureBrand(ctx, tx, userID, in); err != nil {
+		if brand, err = s.linkCatalog(ctx, tx, userID, in); err != nil {
 			return err
 		}
 		enc := s.seal(cardID, in)
 		res, err := tx.ExecContext(ctx, `UPDATE cards SET wallet_id = $1, brand_id = $2, label = $3, face_value = $4,
     price_paid = $5, expires_on = $6, number_enc = $7, number_last4 = $8, number_hmac = $9, pin_enc = $10,
-    barcode_format = $11, barcode_value_enc = $12, notes = $13, version = version + 1, updated_at = $14
-WHERE id = $15 AND version = $16`,
+    barcode_format = $11, barcode_value_enc = $12, notes = $13, provider_id = $14, version = version + 1, updated_at = $15
+WHERE id = $16 AND version = $17`,
 			in.WalletID, brand.id, in.Label, nullAmount(in.FaceValue), in.PricePaid, nullDate(in.ExpiresOn),
-			enc.number, enc.last4, enc.hmac, enc.pin, in.BarcodeFormat, enc.barcode, in.Notes, s.now().UTC(),
-			cardID, version)
+			enc.number, enc.last4, enc.hmac, enc.pin, in.BarcodeFormat, enc.barcode, in.Notes, nullID(in.ProviderID),
+			s.now().UTC(), cardID, version)
 		if err != nil {
 			return fmt.Errorf("update card: %w", err)
 		}
@@ -633,8 +653,10 @@ type Filter struct {
 }
 
 // cardColumns are the columns of a Card, for a query on cards c joined with
-// the membership m of the user in the card's wallet w, and its brand b.
-const cardColumns = `c.id, c.wallet_id, w.name, w.personal, c.kind, c.brand_id, b.name, c.label,
+// the membership m of the user in the card's wallet w, its brand b and its
+// provider pr.
+const cardColumns = `c.id, c.wallet_id, w.name, w.personal, c.kind, c.brand_id, b.name,
+    coalesce(c.provider_id, 0), coalesce(pr.name, ''), c.label,
     coalesce(c.face_value, 0), c.price_paid, c.currency, c.expires_on, c.number_last4,
     c.number_enc IS NOT NULL, c.pin_enc IS NOT NULL, c.barcode_format, c.notes, c.archived_at,
     (SELECT coalesce(sum(t.amount), 0) FROM transactions t WHERE t.card_id = c.id), c.used_at, c.version,
@@ -645,6 +667,7 @@ const cardFrom = `
 FROM cards c
 JOIN wallets w ON w.id = c.wallet_id
 JOIN brands b ON b.id = c.brand_id
+LEFT JOIN providers pr ON pr.id = c.provider_id
 JOIN wallet_members m ON m.wallet_id = c.wallet_id AND m.user_id = $1
 LEFT JOIN users u ON u.id = c.created_by`
 
@@ -659,7 +682,8 @@ func scanCard(row scanner) (Card, error) {
 		used      sql.NullTime
 		barcodeFm string
 	)
-	err := row.Scan(&c.ID, &c.WalletID, &c.WalletName, &c.WalletPersonal, &c.Kind, &c.BrandID, &c.Brand, &c.Label,
+	err := row.Scan(&c.ID, &c.WalletID, &c.WalletName, &c.WalletPersonal, &c.Kind, &c.BrandID, &c.Brand,
+		&c.ProviderID, &c.ProviderName, &c.Label,
 		&c.FaceValue, &price, &c.Currency, &expires, &c.Last4,
 		&c.HasNumber, &c.HasPIN, &barcodeFm, &c.Notes, &archived, &c.Spent, &used, &c.Version,
 		&c.CreatedBy, &c.CreatedByName, &c.CreatedAt, &c.UpdatedAt, &c.CanDelete)
@@ -920,6 +944,13 @@ func nullAmount(cents int64) any {
 		return nil
 	}
 	return cents
+}
+
+func nullID(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
 }
 
 func nullDate(t time.Time) any {

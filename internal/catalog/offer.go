@@ -1,10 +1,12 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Aohzan/kartenn/internal/barcode"
@@ -52,6 +54,48 @@ type Offer struct {
 // the face value minus the discount, rounded to the cent, plus the fee.
 func (o Offer) Price(face int64) int64 {
 	return face - (face*o.Discount+500)/1000 + o.Fee
+}
+
+// ReferenceAmount is the face value at which offers are compared when
+// none is given: 50 EUR, in cents.
+const ReferenceAmount = 5000
+
+// Sells tells whether the offer sells cards of the face value.
+func (o Offer) Sells(face int64) bool {
+	return (o.MinAmount == 0 || face >= o.MinAmount) && (o.MaxAmount == 0 || face <= o.MaxAmount)
+}
+
+// Reference is the face value at which the offer is compared: face when
+// given, else ReferenceAmount brought within the offer's bounds.
+func (o Offer) Reference(face int64) int64 {
+	if face > 0 {
+		return face
+	}
+	face = ReferenceAmount
+	if o.MinAmount > 0 {
+		face = max(face, o.MinAmount)
+	}
+	if o.MaxAmount > 0 {
+		face = min(face, o.MaxAmount)
+	}
+	return face
+}
+
+// CompareOffers orders offers by what a card costs with them relative to
+// its value, fee included, at the face value (0 for the reference of
+// each): the cheaper first. An offer that does not sell the face value
+// comes after those that do.
+func CompareOffers(a, b Offer, face int64) int {
+	if face > 0 && a.Sells(face) != b.Sells(face) {
+		if a.Sells(face) {
+			return -1
+		}
+		return 1
+	}
+	ra, rb := a.Reference(face), b.Reference(face)
+	// a.Price(ra) / ra against b.Price(rb) / rb, in integers: at most
+	// MaxAmount², far below the int64 limit.
+	return cmp.Compare(a.Price(ra)*rb, b.Price(rb)*ra)
 }
 
 // OfferInput is an offer as the form gives it.
@@ -127,8 +171,9 @@ func scanOffer(row interface{ Scan(...any) error }) (Offer, error) {
 	return o, err
 }
 
-// Offers returns the offers the filter selects: best discount first, then
-// the most recently checked.
+// Offers returns the offers the filter selects: the cheapest at the
+// reference amount first (CompareOffers), then the best discount, then the
+// most recently checked.
 func (s *Store) Offers(ctx context.Context, f OfferFilter) ([]Offer, error) {
 	rows, err := s.db.QueryContext(ctx, offerSelect+`
 WHERE ($1 = 0 OR o.brand_id = $1) AND ($2 = 0 OR o.provider_id = $2)
@@ -145,6 +190,9 @@ ORDER BY o.discount DESC, o.checked_on DESC, p.name_key, o.id`, f.BrandID, f.Pro
 		}
 		list = append(list, o)
 	}
+	// The cheapest at the reference amount first; the SQL order breaks
+	// ties.
+	slices.SortStableFunc(list, func(a, b Offer) int { return CompareOffers(a, b, 0) })
 	return list, rows.Err()
 }
 

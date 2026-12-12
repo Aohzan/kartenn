@@ -78,6 +78,9 @@ type transactionView struct {
 type cardFields struct {
 	Wallet, Kind, Brand, Label, FaceValue, PricePaid, ExpiresOn string
 	Number, PIN, BarcodeFormat, BarcodeValue, Notes, Version    string
+	// Provider is the id of the provider the card was bought from, empty
+	// when unknown.
+	Provider string
 }
 
 // cardFormPage is the Data of templates/card_form.html.
@@ -86,8 +89,12 @@ type cardFormPage struct {
 	Card    *card.Card
 	Fields  cardFields
 	Wallets []wallet.Wallet
-	// Brands are the brands the brand field proposes.
-	Brands  []catalog.Brand
+	// Brands are the brands the brand field proposes, with their offers.
+	Brands []brandOffers
+	// Providers are those the card may have been bought from.
+	Providers []catalog.Provider
+	// Offers are the offers of the brand of the form, when known.
+	Offers  []catalog.Offer
 	Kinds   []card.Kind
 	Formats []barcode.Format
 	// Errors are the catalog keys of the invalid fields, by field.
@@ -368,12 +375,20 @@ func (s *Server) cardFormError(w http.ResponseWriter, r *http.Request, c *card.C
 
 func (s *Server) renderCardForm(w http.ResponseWriter, r *http.Request, status int, page cardFormPage) {
 	page.Kinds, page.Formats, page.Enabled = card.Kinds, barcode.Formats, s.opts.Cards.Enabled()
-	brands, err := s.opts.Catalog.Brands(r.Context())
-	if err != nil {
+	var err error
+	if page.Brands, err = s.brandOffers(r.Context()); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	page.Brands = brands
+	if page.Providers, err = s.opts.Catalog.Providers(r.Context()); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	for _, b := range page.Brands {
+		if strings.EqualFold(b.Name, strings.TrimSpace(page.Fields.Brand)) {
+			page.Offers = b.Offers
+		}
+	}
 	if page.Card != nil && !page.Card.CanDelete {
 		// Only its creator and the owners move a card: offer its wallet only.
 		page.Wallets = slices.DeleteFunc(page.Wallets, func(w wallet.Wallet) bool { return w.ID != page.Card.WalletID })
@@ -463,7 +478,7 @@ func readCardFields(r *http.Request) cardFields {
 		Wallet: v("wallet"), Kind: v("kind"), Brand: v("brand"), Label: v("label"),
 		FaceValue: v("face_value"), PricePaid: v("price_paid"), ExpiresOn: v("expires_on"),
 		Number: v("number"), PIN: v("pin"), BarcodeFormat: v("barcode_format"), BarcodeValue: v("barcode_value"),
-		Notes: v("notes"), Version: v("version"),
+		Notes: v("notes"), Version: v("version"), Provider: v("provider"),
 	}
 }
 
@@ -476,6 +491,9 @@ func fieldsOf(c card.Card, secrets card.Secrets) cardFields {
 	}
 	if c.FaceValue > 0 {
 		f.FaceValue = formatAmount(c.FaceValue)
+	}
+	if c.ProviderID != 0 {
+		f.Provider = strconv.FormatInt(c.ProviderID, 10)
 	}
 	if c.PricePaid != nil {
 		f.PricePaid = formatAmount(*c.PricePaid)
@@ -510,6 +528,11 @@ func (f cardFields) input() (card.Input, map[string]string) {
 		errs["wallet"] = "cards.invalid.wallet"
 	}
 	if in.Kind.HasValue() {
+		if f.Provider != "" {
+			if in.ProviderID, ok = parseID(f.Provider); !ok {
+				errs["provider"] = "cards.invalid.provider"
+			}
+		}
 		if strings.TrimSpace(f.FaceValue) != "" {
 			if in.FaceValue, ok = parseAmount(f.FaceValue); !ok {
 				errs["face_value"] = "cards.invalid.face_value"

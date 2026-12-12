@@ -10,7 +10,7 @@
 {{else}}
 {{if .Data.Conflict}}<p class="alert" role="alert">{{.L.T "cards.conflict"}} <a href="/cards/{{.Data.Card.ID}}">{{.L.T "cards.conflict.see"}}</a></p>
 {{else if $e}}<p class="alert" role="alert">{{.L.T "cards.invalid"}}</p>{{end}}
-<form class="form card-form" method="post" action="{{with .Data.Card}}/cards/{{.ID}}{{else}}/cards{{end}}">
+<form class="form card-form" method="post" action="{{with .Data.Card}}/cards/{{.ID}}{{else}}/cards{{end}}" data-offers data-lang="{{.L.Lang}}" data-decimal="{{.L.T "format.decimal"}}" data-apply="{{.L.T "cards.offers.apply" "%s" "%s" "%s"}}" data-none="{{.L.T "cards.offers.none_for"}}">
 {{with .Data.Card}}<input type="hidden" name="version" value="{{$f.Version}}">
 <p class="form-kind">{{$.L.T (printf "cards.kind.%s" .Kind)}}</p>
 {{else}}<fieldset class="segmented">
@@ -22,7 +22,7 @@
 
 <label class="field-label" for="brand">{{.L.T "cards.field.brand"}}</label>
 <input class="field" id="brand" name="brand" type="text" required maxlength="50" value="{{$f.Brand}}" autocomplete="off" list="brand-list" aria-describedby="brand-hint{{with index $e "brand"}} brand-error{{end}}"{{with index $e "brand"}} aria-invalid="true"{{end}}>
-<datalist id="brand-list">{{range .Data.Brands}}<option value="{{.Name}}"></option>{{end}}</datalist>
+<datalist id="brand-list">{{range .Data.Brands}}<option value="{{.Name}}" data-format="{{.BarcodeFormat}}" data-offers="{{.OffersData}}"></option>{{end}}</datalist>
 <p class="field-hint" id="brand-hint">{{.L.T "cards.field.brand.hint"}}</p>
 {{with index $e "brand"}}<p class="field-error" id="brand-error">{{$.L.T .}}</p>{{end}}
 
@@ -44,6 +44,18 @@
 </div>
 </div>
 <p class="field-hint">{{.L.T "cards.field.value.hint"}}</p>
+<div class="offer-hints" id="offer-hints" aria-live="polite">{{with .Data.Offers}}
+<p class="field-hint">{{$.L.T "cards.offers.known"}}</p>
+<ul>{{range .}}<li>{{.ProviderName}} {{$.L.T "offers.discount" ($.L.Percent .Discount)}}{{if .Fee}} · {{$.L.T "offers.fee" ($.L.Money .Fee)}}{{end}}</li>{{end}}</ul>
+{{end}}</div>
+{{with .Data.Providers}}<fieldset class="choices"{{with index $e "provider"}} aria-describedby="provider-error"{{end}}>
+<legend class="field-label">{{$.L.T "cards.field.provider"}}</legend>
+{{range .}}<input class="visually-hidden" type="radio" name="provider" id="provider-{{.ID}}" value="{{.ID}}"{{if eq (printf "%d" .ID) $f.Provider}} checked{{end}}>
+<label class="choice" for="provider-{{.ID}}">{{.Name}}</label>
+{{end}}<input class="visually-hidden" type="radio" name="provider" id="provider-none" value=""{{if not $f.Provider}} checked{{end}}>
+<label class="choice" for="provider-none">{{$.L.T "cards.field.provider.none"}}</label>
+</fieldset>
+{{with index $e "provider"}}<p class="field-error" id="provider-error">{{$.L.T .}}</p>{{end}}{{end}}
 <label class="field-label" for="expires_on">{{.L.T "cards.field.expires_on"}}</label>
 <input class="field" id="expires_on" name="expires_on" type="date" value="{{$f.ExpiresOn}}"{{with index $e "expires_on"}} aria-invalid="true" aria-describedby="expires_on-error"{{end}}>
 {{with index $e "expires_on"}}<p class="field-error" id="expires_on-error">{{$.L.T .}}</p>{{end}}
@@ -89,6 +101,7 @@
 <button class="button button-wide" type="submit">{{if .Data.Card}}{{.L.T "cards.edit.submit"}}{{else}}{{.L.T "cards.new.submit"}}{{end}}</button>
 </div>
 </form>
+<script src="{{asset "js/offers.js"}}" defer></script>
 {{end}}
 </section>
 {{end}}

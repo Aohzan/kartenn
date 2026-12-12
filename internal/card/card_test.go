@@ -623,3 +623,43 @@ func TestCardsShareTheirBrand(t *testing.T) {
 		t.Errorf("implicit brand without cards: %v, want ErrNotFound", err)
 	}
 }
+
+func TestCardProvider(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	alice, personal := f.user("Alice")
+	providers := catalog.NewStore(f.db, nil)
+	shop, err := providers.CreateProvider(ctx, alice, catalog.ProviderInput{Name: "Card Shop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := giftInput(personal)
+	in.ProviderID = shop
+	id := f.create(alice, in)
+	if c, err := f.store.Get(ctx, alice, id); err != nil || c.ProviderID != shop || c.ProviderName != "Card Shop" {
+		t.Errorf("provider of the card: %d %q (%v)", c.ProviderID, c.ProviderName, err)
+	}
+	if _, err := providers.DeleteProvider(ctx, shop); !errors.Is(err, catalog.ErrInUse) {
+		t.Errorf("delete a provider with cards: %v, want ErrInUse", err)
+	}
+	var inv Invalid
+	in.ProviderID = 999
+	if _, err := f.store.Create(ctx, alice, in); !errors.As(err, &inv) || inv["provider"] != "provider" {
+		t.Errorf("missing provider: %v", err)
+	}
+	// Unknown, then dropped from a loyalty card.
+	in.ProviderID = 0
+	if err := f.store.Update(ctx, alice, id, 1, in); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := f.store.Get(ctx, alice, id); err != nil || c.ProviderID != 0 || c.ProviderName != "" {
+		t.Errorf("card without a provider: %d %q (%v)", c.ProviderID, c.ProviderName, err)
+	}
+	loyalty := Input{WalletID: personal, Kind: Loyalty, Brand: "Shop", Number: "12345678", ProviderID: shop}
+	if c, err := f.store.Get(ctx, alice, f.create(alice, loyalty)); err != nil || c.ProviderID != 0 {
+		t.Errorf("loyalty card with a provider: %d (%v)", c.ProviderID, err)
+	}
+	if _, err := providers.DeleteProvider(ctx, shop); err != nil {
+		t.Errorf("delete a provider without cards: %v", err)
+	}
+}

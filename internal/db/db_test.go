@@ -100,8 +100,8 @@ func TestMigrateCreatesTheSchemaOnce(t *testing.T) {
 		}
 		versions = append(versions, v)
 	}
-	if !slices.Equal(versions, []int{1, 2, 3, 4, 5, 6, 7}) {
-		t.Fatalf("applied versions = %v, want [1 2 3 4 5 6 7]", versions)
+	if !slices.Equal(versions, []int{1, 2, 3, 4, 5, 6, 7, 8}) {
+		t.Fatalf("applied versions = %v, want [1 2 3 4 5 6 7 8]", versions)
 	}
 
 	for _, table := range []string{"users", "sessions", "wallets", "wallet_members", "wallet_invites", "cards", "transactions", "attachments", "brands", "providers", "offers"} {

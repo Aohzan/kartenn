@@ -171,7 +171,7 @@ func TestOffers(t *testing.T) {
 	if rec := alice.post(fmt.Sprintf("/offers/%d", offer), change); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Quelqu’un a modifié cette offre") {
 		t.Errorf("conflict: %d\n%s", rec.Code, rec.Body)
 	}
-	if rec := alice.post(providerPath(shop)+"/delete", nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Des offres portent encore sur ce fournisseur") {
+	if rec := alice.post(providerPath(shop)+"/delete", nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Des offres ou des cartes portent encore sur ce fournisseur") {
 		t.Errorf("delete a provider with offers: %d", rec.Code)
 	}
 	if page := alice.page(providerPath(shop)); !strings.Contains(page, "1 offre porte sur ce fournisseur.") ||
@@ -282,5 +282,145 @@ func TestParsePercent(t *testing.T) {
 		if got := formatPercent(milli); got != want {
 			t.Errorf("formatPercent(%d) = %q, want %q", milli, got, want)
 		}
+	}
+}
+
+func TestOffersPage(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	shop, works := alice.createProvider("Card Shop"), alice.createProvider("Works Council")
+	ikea, fnac := alice.createBrand("Ikea", "#0058a3"), alice.createBrand("Fnac", "#f5b400")
+	alice.createBrand("Zara", "#000000")
+	add := func(provider, brand int64, discount, checked string) {
+		form := offerForm(provider, brand, discount)
+		form.Set("checked_on", checked)
+		mustSee(t, alice.post("/offers", form), brandPath(brand))
+	}
+	add(shop, ikea, "8", "2026-11-28")
+	add(works, ikea, "5", "2026-12-01")
+	add(works, fnac, "6", "2026-10-01")
+
+	page := alice.page("/brands")
+	for _, want := range []string{
+		"<title>Offres · Kartenn</title>", `href="/brands" aria-current="page"`, `<a class="tab" href="/brands" aria-current="page">Offres</a>`,
+		"Works Council −5\u00a0%", "−8\u00a0%", "Card Shop · 3 j", "−6\u00a0%", "Works Council · 2 mois", "Pas d’offre connue",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("offers page without %q:\n%s", want, page)
+		}
+	}
+	// The best discounts first, the brands without an offer last.
+	if i, f, z := strings.Index(page, ">Ikea<"), strings.Index(page, ">Fnac<"), strings.Index(page, ">Zara<"); i > f || f > z {
+		t.Errorf("order of the brands: Ikea %d, Fnac %d, Zara %d", i, f, z)
+	}
+	if page := alice.page("/brands?q=KE"); !strings.Contains(page, ">Ikea<") || strings.Contains(page, ">Fnac<") ||
+		!strings.Contains(page, `type="search" value="KE"`) {
+		t.Errorf("search:\n%s", page)
+	}
+	if page := alice.page("/brands?q=%3Cb%3E"); !strings.Contains(page, "Aucune enseigne ne contient « &lt;b&gt; ».") {
+		t.Errorf("search without a result:\n%s", page)
+	}
+	if page := alice.page(fmt.Sprintf("/brands/%d", fnac)); !strings.Contains(page, "Works Council") {
+		t.Errorf("brand page:\n%s", page)
+	}
+	add(shop, fnac, "9", "2026-12-01")
+	if page := alice.page("/brands"); !strings.Contains(page, "Card Shop · aujourd’hui") {
+		t.Errorf("an offer checked today:\n%s", page)
+	}
+}
+
+func TestCardFormProposesOffers(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	personal := a.personalID(t, "Alice")
+
+	// Without providers, no choice.
+	if form := alice.page("/cards/new"); strings.Contains(form, `name="provider"`) || !strings.Contains(form, "js/offers.js") {
+		t.Errorf("card form without providers:\n%s", form)
+	}
+	shop := alice.createProvider("Card Shop")
+	ikea := alice.createBrand("Ikea", "#0058a3")
+	add := offerForm(shop, ikea, "8")
+	add.Set("fee", "0,50")
+	mustSee(t, alice.post("/offers", add), brandPath(ikea))
+
+	form := alice.page(fmt.Sprintf("/cards/new?brand=%d", ikea))
+	for _, want := range []string{
+		fmt.Sprintf(`data-offers="%d:80:50:0:0"`, shop), `data-apply="%s −%s : %s"`,
+		"Offres connues pour cette enseigne", "Card Shop −8\u00a0% · frais 0,50\u00a0€",
+		fmt.Sprintf(`id="provider-%d" value="%d">`, shop, shop), `id="provider-none" value="" checked>`, "Acheté via",
+	} {
+		if !strings.Contains(form, want) {
+			t.Errorf("card form without %q:\n%s", want, form)
+		}
+	}
+
+	gift := giftForm(personal)
+	gift.Set("provider", fmt.Sprint(shop))
+	id := alice.createCard(gift)
+	page := alice.page(cardPath(id))
+	if !strings.Contains(page, fmt.Sprintf(`href="/providers/%d"><span class="tile-label">Acheté via</span><span class="tile-value amount">Card Shop</span>`, shop)) {
+		t.Errorf("card page without its provider:\n%s", page)
+	}
+	if edit := alice.page(cardPath(id) + "/edit"); !strings.Contains(edit, fmt.Sprintf(`id="provider-%d" value="%d" checked>`, shop, shop)) ||
+		!strings.Contains(edit, "Card Shop −8\u00a0%") {
+		t.Errorf("edit form:\n%s", edit)
+	}
+	if rec := alice.post(providerPath(shop)+"/delete", nil); rec.Code != http.StatusConflict {
+		t.Errorf("delete a provider with cards: %d", rec.Code)
+	}
+	if page := alice.page(providerPath(shop)); !strings.Contains(page, "1 carte de l’instance a été achetée chez lui.") {
+		t.Errorf("provider page without its cards:\n%s", page)
+	}
+	for value, want := range map[string]string{"abc": "Choisissez un fournisseur de la liste.", "999": "Choisissez un fournisseur de la liste."} {
+		gift.Set("provider", value)
+		if rec := alice.post("/cards", gift); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("provider %q: %d\n%s", value, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestOffersPageComparesTheCost(t *testing.T) {
+	a := newApp(t, appOptions{})
+	alice := a.browser(t)
+	alice.mustLogin()
+	shop, works := alice.createProvider("Card Shop"), alice.createProvider("Works Council")
+	sport, single := alice.createBrand("Sport", "#3643ba"), alice.createBrand("Single", "#000000")
+	add := func(provider, brand int64, discount, fee string) {
+		form := offerForm(provider, brand, discount)
+		form.Set("fee", fee)
+		mustSee(t, alice.post("/offers", form), brandPath(brand))
+	}
+	// At 50 EUR, −9 % with a 5 EUR fee costs 50.50, −6 % costs 47.
+	add(shop, sport, "9", "5")
+	add(works, sport, "6", "0")
+	add(works, single, "4", "1")
+	page := alice.page("/brands")
+	for _, want := range []string{
+		"Card Shop −9\u00a0% &#43; 5,00\u00a0€ de frais", "−6\u00a0%</span>\n\n<span class=\"catalog-row-meta\">Works Council",
+		"−4\u00a0%</span>\n<span class=\"catalog-row-meta\">&#43; 1,00\u00a0€ de frais</span>",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("offers page without %q:\n%s", want, page)
+		}
+	}
+	// A brand with a single offer shows no barcode format in its row.
+	if strings.Contains(page, "Code 128") {
+		t.Errorf("offers page with a barcode format:\n%s", page)
+	}
+	if page := alice.page(brandPath(sport)); strings.Index(page, "Works Council") > strings.Index(page, "Card Shop") {
+		t.Errorf("brand page: the cheapest offer is not first:\n%s", page)
+	}
+	if form := alice.page(fmt.Sprintf("/cards/new?brand=%d", sport)); !strings.Contains(form, fmt.Sprintf(`data-offers="%d:60:0:0:0 %d:90:500:0:0"`, works, shop)) ||
+		!strings.Contains(form, `data-none="Aucune offre connue ne vend ce montant."`) {
+		t.Errorf("card form:\n%s", form)
+	}
+	gift := giftForm(a.personalID(t, "Alice"))
+	gift.Set("provider", "abc")
+	if rec := alice.post("/cards", gift); !strings.Contains(rec.Body.String(), `aria-describedby="provider-error"`) ||
+		!strings.Contains(rec.Body.String(), `<p class="field-error" id="provider-error">`) {
+		t.Errorf("provider error without its id:\n%s", rec.Body)
 	}
 }

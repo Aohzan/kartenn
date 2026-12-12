@@ -1,5 +1,5 @@
 {{define "title"}}{{.L.T "brands.page_title"}}{{end}}
-{{define "main"}}
+{{define "main"}}{{$q := .Data.Query}}
 <section class="catalog">
 <div class="page-head">
 <h1 class="page-title">{{.L.T "brands.title"}}</h1>
@@ -7,19 +7,28 @@
 </div>
 <p class="lead">{{.L.T "brands.lead"}}</p>
 {{template "catalog-tabs" .}}
+<form class="search" method="get" action="/brands" role="search">
+<label class="visually-hidden" for="q">{{.L.T "brands.search"}}</label>
+<input class="field" id="q" name="q" type="search" value="{{$q}}" placeholder="{{.L.T "brands.search"}}" autocomplete="off">
+</form>
 {{with .Data.Brands}}<ul class="catalog-list">
 {{range .}}<li><a class="catalog-row" href="/brands/{{.ID}}">
-{{template "brand-tile" .}}
+{{template "brand-tile" .Brand}}
 <span class="catalog-row-text">
 <span class="catalog-row-name">{{.Name}}</span>
-<span class="catalog-row-meta">{{$.L.T (printf "barcode.%s" .BarcodeFormat)}}</span>
+{{if .Offers}}{{with .Others}}<span class="catalog-row-meta">{{range $i, $o := .}}{{if $i}}, {{end}}{{$o.ProviderName}} {{$.L.T "offers.discount" ($.L.Percent $o.Discount)}}{{if $o.Fee}} {{$.L.T "offers.plus_fee" ($.L.Money $o.Fee)}}{{end}}{{end}}</span>{{end}}{{else}}<span class="catalog-row-meta">{{$.L.T "offers.none"}}</span>{{end}}
 </span>
-<svg class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+{{if .Offers}}{{$best := .Best}}<span class="best-offer">
+<span class="offer-discount amount">{{$.L.T "offers.discount" ($.L.Percent $best.Discount)}}</span>
+{{if $best.Fee}}<span class="catalog-row-meta">{{$.L.T "offers.plus_fee" ($.L.Money $best.Fee)}}</span>{{end}}
+<span class="catalog-row-meta">{{$best.ProviderName}} · {{with $.Data.Age $best}}{{if .Months}}{{$.L.N "offers.age.months" .Months}}{{else if .Days}}{{$.L.N "offers.age.days" .Days}}{{else}}{{$.L.T "offers.age.today"}}{{end}}{{end}}</span>
+</span>{{else}}<svg class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>{{end}}
 </a></li>
 {{end}}</ul>
+{{else}}{{if $q}}<p class="empty-text">{{.L.T "brands.search.none" $q}}</p>
 {{else}}<div class="empty-stack">
 <p class="empty-text">{{.L.T "brands.empty"}}</p>
 <a class="button" href="/brands/new">{{.L.T "brands.new.title"}}</a>
-</div>{{end}}
+</div>{{end}}{{end}}
 </section>
 {{end}}

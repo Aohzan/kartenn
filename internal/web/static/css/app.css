@@ -2120,3 +2120,28 @@ button.choice {
 .facts a {
   text-decoration: underline;
 }
+
+.search .field {
+  width: 100%;
+}
+
+/* The best offer of a brand, at the end of its row. */
+.best-offer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.offer-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.offer-hints ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}

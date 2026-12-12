@@ -27,7 +27,7 @@
 {{else}}<p class="field-hint">{{.L.T "offers.none.provider"}}</p>{{end}}
 <a class="button-ghost" href="/offers/new?provider={{$p.ID}}">{{.L.T "offers.new.title"}}</a>
 <p class="card-meta">{{.L.T "providers.shared"}}</p>
-{{if $p.Offers}}<p class="card-meta">{{.L.N "providers.offers.used" $p.Offers}} {{.L.T "providers.use.kept"}}</p>
+{{if or $p.Offers $p.Cards}}<p class="card-meta">{{with $p.Offers}}{{$.L.N "providers.offers.used" .}} {{end}}{{with $p.Cards}}{{$.L.N "providers.cards.used" .}} {{end}}{{.L.T "providers.use.kept"}}</p>
 {{else}}<div class="card-links">
 <form method="post" action="/providers/{{$p.ID}}/delete"><button class="button-ghost" type="submit">{{.L.T "providers.delete"}}</button></form>
 </div>{{end}}
