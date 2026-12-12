@@ -24,6 +24,13 @@
 </div>
 <button class="button-ghost settings-test" type="button" data-push-test hidden>{{.L.T "settings.push.test"}}</button>
 </div>
+{{/* Each button sets its threshold to the state it shows the opposite of. */}}
+<form class="chips settings-days" method="post" action="/settings/reminders" aria-label="{{.L.T "settings.reminders.label"}}">
+{{- range .Data.Reminders}}
+<button class="chip" type="submit" name="d{{.Days}}" value="{{if .On}}off{{else}}on{{end}}" aria-pressed="{{.On}}">{{$.L.N "settings.reminders.days" .Days}}</button>
+{{- end}}
+</form>
+<p class="settings-help">{{.L.T "settings.reminders.help"}}</p>
 {{- else}}
 <div class="settings-row">
 <div>

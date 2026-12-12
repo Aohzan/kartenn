@@ -203,6 +203,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+offlinePath, s.offline)
 	mux.HandleFunc("GET /offline/cards", s.requireSession(s.offlineCards))
 	mux.HandleFunc("GET /settings", s.requireUser(s.settings))
+	mux.HandleFunc("POST /settings/reminders", s.requireUser(s.setReminders))
 	mux.HandleFunc("POST /push/subscriptions", s.requireSession(s.subscribePush))
 	mux.HandleFunc("POST /push/subscriptions/delete", s.requireSession(s.unsubscribePush))
 	mux.HandleFunc("POST /push/test", s.requireSession(s.testPush))

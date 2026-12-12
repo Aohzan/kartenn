@@ -439,6 +439,10 @@
   "settings.offline.pending": "Copying…",
   "settings.offline.error": "The copy could not be updated, try again later.",
   "settings.reminders": "Expiry reminders",
+  "settings.reminders.label": "Remind before the expiry",
+  "settings.reminders.days.one": "%d day",
+  "settings.reminders.days.other": "%d days",
+  "settings.reminders.help": "For the cards of all your wallets that are not archived, spent nor used: one notification per threshold, at 9:00, on every device where they are on.",
   "settings.push.label": "Notifications on this device",
   "settings.push.enabled": "On for this device.",
   "settings.push.off": "Off on this device.",
@@ -451,5 +455,9 @@
   "settings.push.sent": "Test notification sent.",
   "settings.push.help": "Notifications go through the browser's push service and never hold a number or a PIN. Logging out turns them off on this device.",
   "settings.logout": "Log out and erase the offline cards",
-  "push.test": "Notifications work on this device."
+  "push.test": "Notifications work on this device.",
+  "push.expiry.today": "Expires today",
+  "push.expiry.tomorrow": "Expires tomorrow",
+  "push.expiry.days.one": "Expires in %d day",
+  "push.expiry.days.other": "Expires in %d days"
 }

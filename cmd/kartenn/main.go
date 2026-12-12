@@ -122,6 +122,22 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
+	if push != nil {
+		reminders := notify.NewReminders(push, notify.RemindersOptions{I18n: bundle, TimeZone: cfg.TimeZone})
+		// Not cancelled by the signal: a run goes on while the server shuts
+		// down, and is cancelled after (this defer runs after
+		// srv.Shutdown). Its claims not delivered are then released.
+		remindersCtx, stopReminders := context.WithCancel(context.WithoutCancel(ctx))
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			reminders.Run(remindersCtx)
+		}()
+		defer func() {
+			stopReminders()
+			<-done
+		}()
+	}
 	oidc, err := auth.NewOIDC(auth.OIDCConfig{
 		Issuer:       cfg.OIDC.Issuer,
 		ClientID:     cfg.OIDC.ClientID,
@@ -144,7 +160,7 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 		Wallets: wallet.NewStore(database, nil),
 		Catalog: catalog.NewStore(database, nil),
 		Cards:   cards,
-		// The dates shown; the expiry reminders will use it too.
+		// The dates shown, as the days of the expiry reminders.
 		TimeZone: cfg.TimeZone,
 		OIDC:     oidc,
 		Push:     push,
