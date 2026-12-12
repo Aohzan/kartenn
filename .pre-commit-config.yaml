@@ -59,3 +59,12 @@ repos:
         language: system
         files: (\.go|^go\.(mod|sum))$
         pass_filenames: false
+      # Node.js comes from mise.toml; no npm dependency.
+      - id: js-test
+        name: JavaScript tests
+        entry: node --test internal/web/jstest/
+        language: system
+        # The scripts, and what they rely on: the snapshot, the worker and
+        # the pages they read.
+        files: \.js$|^internal/web/(snapshot|pwa)\.go$|^internal/web/templates/(offline|settings|layout)\.html$
+        pass_filenames: false

@@ -2,6 +2,7 @@
   "name": "kartenn",
   "private": true,
   "description": "Release tooling of Kartenn.",
+  "type": "module",
   "license": "AGPL-3.0-only",
   "devDependencies": {
     "@semantic-release/changelog": "^7.0.0",
