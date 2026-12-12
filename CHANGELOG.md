@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0](https://github.com/Aohzan/kartenn/compare/v0.9.0...v0.10.0) (2026-12-12)
+
+### Features
+
+* edit the brands, providers and offers through MCP ([d99efef](https://github.com/Aohzan/kartenn/commit/d99efef81e932eff560d7417a983ca716a1c5f39))
+
 ## [0.9.0](https://github.com/Aohzan/kartenn/compare/v0.8.0...v0.9.0) (2026-12-12)
 
 ### Features
