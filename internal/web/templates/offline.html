@@ -1,0 +1,9 @@
+{{define "title"}}{{.L.T "offline.page_title"}}{{end}}
+{{define "main"}}
+<section class="error-page">
+<p class="error-code">{{.L.T "offline.badge"}}</p>
+<h1 class="display">{{.L.T "offline.title"}}</h1>
+<p class="lead">{{.L.T "offline.text"}}</p>
+<a class="button" href="">{{.L.T "offline.retry"}}</a>
+</section>
+{{end}}

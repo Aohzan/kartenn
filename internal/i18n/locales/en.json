@@ -413,5 +413,10 @@
   "error.card_archived.title": "Archived card",
   "error.card_archived.text": "This card is archived: unarchive it to change it.",
   "error.internal.title": "Server error",
-  "error.internal.text": "Something went wrong on our side. Try again in a moment."
+  "error.internal.text": "Something went wrong on our side. Try again in a moment.",
+  "offline.page_title": "Offline · Kartenn",
+  "offline.badge": "Offline",
+  "offline.title": "No network",
+  "offline.text": "This page needs the network. Try again once connected.",
+  "offline.retry": "Try again"
 }

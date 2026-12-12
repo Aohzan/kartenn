@@ -47,6 +47,10 @@ KARTENN_OIDC_ISSUER = "http://localhost:5556/dex"
 KARTENN_OIDC_CLIENT_ID = "kartenn"
 KARTENN_OIDC_CLIENT_SECRET = "kartenn-dev-secret"
 
+[tasks.icons]
+description = "Draw the PNG icons of the web app manifest again"
+run = "go run ./dev/icons"
+
 [tasks.image]
 description = "Build the container image locally"
 run = "docker build --build-arg VERSION=dev -t kartenn:dev ."

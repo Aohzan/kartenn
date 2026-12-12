@@ -13,6 +13,9 @@
 <link rel="stylesheet" href="{{asset "css/app.css"}}">
 {{if .User}}<link rel="stylesheet" href="/brands.css">{{end}}
 <link rel="icon" href="{{asset "icons/favicon.svg"}}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{asset "icons/apple-touch-icon.png"}}">
+<link rel="manifest" href="/manifest.webmanifest">
+<script type="module" src="{{asset "js/pwa.js"}}"></script>
 {{if .User}}<script src="{{asset "js/copy.js"}}" defer></script>{{end}}
 </head>
 <body{{if eq .Page "card_checkout"}} class="checkout-body"{{end}}>

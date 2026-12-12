@@ -92,6 +92,13 @@ rotation: their numbers are compared under different keys. Backups taken
 before the rotation still open with the old key: keep it as long as them,
 or destroy both.
 
+## Web app
+
+Kartenn installs on a phone or a computer as a web app ("Add to Home
+Screen", "Install"): browsers allow it over https only, or on `localhost`.
+Its service worker keeps the static files and a page telling that the
+network is missing.
+
 ## Development
 
 Tools are managed by [mise](https://mise.jdx.dev):
@@ -109,6 +116,9 @@ mise run test
 `alice@example.org` with the password `password`. `mise run oidc:stop` stops
 it. With Podman, set `DOCKER_HOST` in `mise.local.toml`, see
 `mise.local.toml.example`.
+
+The PNG icons of the web app are drawn by `dev/icons` from the mark of
+`favicon.svg`: `mise run icons` draws them again.
 
 ## License
 

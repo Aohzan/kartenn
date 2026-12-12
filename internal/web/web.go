@@ -62,6 +62,8 @@ type Server struct {
 	opts   Options
 	assets *assets
 	pages  map[string]*template.Template
+	// sw is the script of the service worker, /sw.js.
+	sw []byte
 }
 
 // pageData is what every page template receives.
@@ -130,6 +132,13 @@ func New(opts Options) (*Server, error) {
 	if s.pages, err = parsePages(embedded, funcs); err != nil {
 		return nil, err
 	}
+	digest, err := s.offlineDigest()
+	if err != nil {
+		return nil, err
+	}
+	if s.sw, err = newServiceWorker(s.assets, opts.Version, digest); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -183,6 +192,9 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /static/{version}/{path...}", s.assets.serve)
+	mux.HandleFunc("GET /manifest.webmanifest", s.manifest)
+	mux.HandleFunc("GET /sw.js", s.serviceWorker)
+	mux.HandleFunc("GET "+offlinePath, s.offline)
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("GET /auth/login", s.startLogin)
 	mux.HandleFunc("GET /auth/callback", s.callback)
@@ -335,12 +347,18 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, "ok\n")
 }
 
+// localeKey holds the language setting of the session's user on a public
+// page, which shows nothing else of theirs: the offline page.
+type localeKey struct{}
+
 // locale picks the language of the request: the user's own setting, then
 // the browser's.
 func (s *Server) locale(r *http.Request) *i18n.Locale {
 	var setting string
 	if u := userFrom(r.Context()); u != nil {
 		setting = u.Locale
+	} else if l, ok := r.Context().Value(localeKey{}).(string); ok {
+		setting = l
 	}
 	return s.opts.I18n.Match(setting, r.Header.Get("Accept-Language"))
 }
@@ -366,6 +384,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if user != nil {
 		// Pages of a logged in user stay out of every cache.
 		h.Set("Cache-Control", "no-store")
+	} else if _, ok := r.Context().Value(localeKey{}).(string); ok {
+		// A public page in the session user's language, which may renew
+		// the session cookie: never in a shared cache.
+		h.Set("Cache-Control", "private, no-cache")
+		h.Add("Vary", "Cookie")
 	} else {
 		h.Set("Cache-Control", "no-cache")
 	}
