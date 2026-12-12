@@ -9,6 +9,31 @@
 <p class="settings-meta">{{with .User.Email}}{{.}} · {{end}}{{.L.T "settings.provider" .Data.Provider}}</p>
 </div>
 </div>
+<h2 class="settings-title" id="reminders">{{.L.T "settings.reminders"}}</h2>
+<div class="settings-panel">
+{{- if .Data.PushKey}}
+{{/* The notifications of this device: js/settings.js shows the switch,
+     subscribes the device with the key and tests it. */}}
+<div class="settings-push" data-push-setting data-key="{{.Data.PushKey}}" data-enabled="{{.L.T "settings.push.enabled"}}" data-off="{{.L.T "settings.push.off"}}" data-pending="{{.L.T "settings.push.pending"}}" data-denied="{{.L.T "settings.push.denied"}}" data-error="{{.L.T "settings.push.error"}}" data-unsupported="{{.L.T "settings.push.unsupported"}}" data-sent="{{.L.T "settings.push.sent"}}">
+<div class="settings-row">
+<div>
+<p class="settings-label" id="push-label">{{.L.T "settings.push.label"}}</p>
+<p class="settings-status" data-push-status aria-live="polite">{{.L.T "settings.offline.nojs"}}</p>
+</div>
+<button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="push-label" data-push-switch hidden><span class="switch-thumb"></span></button>
+</div>
+<button class="button-ghost settings-test" type="button" data-push-test hidden>{{.L.T "settings.push.test"}}</button>
+</div>
+{{- else}}
+<div class="settings-row">
+<div>
+<p class="settings-label">{{.L.T "settings.push.label"}}</p>
+<p class="settings-status">{{.L.T "settings.push.unavailable"}}</p>
+</div>
+</div>
+{{- end}}
+<p class="settings-help">{{.L.T "settings.push.help"}}</p>
+</div>
 <h2 class="settings-title">{{.L.T "settings.device"}}</h2>
 {{/* A setting of the device, kept by the browser: js/settings.js shows
      the switch and the state of the offline copy. */}}

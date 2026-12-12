@@ -438,5 +438,18 @@
   "settings.offline.off": "Off on this device.",
   "settings.offline.pending": "Copying…",
   "settings.offline.error": "The copy could not be updated, try again later.",
-  "settings.logout": "Log out and erase the offline cards"
+  "settings.reminders": "Expiry reminders",
+  "settings.push.label": "Notifications on this device",
+  "settings.push.enabled": "On for this device.",
+  "settings.push.off": "Off on this device.",
+  "settings.push.pending": "One moment…",
+  "settings.push.denied": "The browser blocks the notifications of Kartenn: allow them in its settings.",
+  "settings.push.error": "The notifications could not be changed, try again later.",
+  "settings.push.unsupported": "This browser cannot receive notifications. On iPhone and iPad, add Kartenn to the home screen first, then open it from its icon.",
+  "settings.push.unavailable": "Unavailable: the instance has no encryption key.",
+  "settings.push.test": "Send a test notification",
+  "settings.push.sent": "Test notification sent.",
+  "settings.push.help": "Notifications go through the browser's push service and never hold a number or a PIN. Logging out turns them off on this device.",
+  "settings.logout": "Log out and erase the offline cards",
+  "push.test": "Notifications work on this device."
 }

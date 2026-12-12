@@ -11,6 +11,8 @@
 // - The barcode images of the offline copy of the cards (js/snapshot.js),
 //   cached by the pages, are served from their cache without network.
 // - Nothing else is cached: the pages of a logged in user are no-store.
+// - Push messages (internal/notify) are shown as notifications; a click
+//   opens their page of the site.
 "use strict";
 
 const STATIC_CACHE = `kartenn-static-${VERSION}`;
@@ -129,4 +131,83 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// ICON is the icon of the notifications, a static file of this version.
+const ICON = ASSETS.find((url) => url.endsWith("/icons/icon-192.png"));
+
+// A push message is a notification of internal/notify: title, body, url,
+// tag and lang. Browsers require a notification for every message.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data?.json() ?? {};
+  } catch {
+    // Not JSON: shown without its content.
+  }
+  const options = { body: data.body ?? "", icon: ICON, data: { url: data.url ?? "/" } };
+  if (data.tag) {
+    options.tag = data.tag;
+  }
+  if (data.lang) {
+    options.lang = data.lang;
+  }
+  event.waitUntil(self.registration.showNotification(data.title || "Kartenn", options));
+});
+
+// A click opens the page of the notification, or shows the window already
+// on it; never a page of another site.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  let url;
+  try {
+    url = new URL(event.notification.data?.url ?? "/", self.location.origin);
+  } catch {
+    url = new URL("/", self.location.origin);
+  }
+  if (url.origin !== self.location.origin) {
+    url = new URL("/", self.location.origin);
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((client) => client.url === url.href);
+      return open ? open.focus() : self.clients.openWindow(url.href);
+    }),
+  );
+});
+
+// decodeKey decodes a key in base64url.
+const decodeKey = (key) =>
+  Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+// The push service renewed or dropped the subscription: the worker
+// subscribes again when the browser did not, with the key of the instance
+// (VAPID_KEY), and the server gets the new subscription for the user of
+// the session. Without a session (401), the subscription stays: the next
+// page of a logged in user records it (pwa.js). The old one gets 410 and
+// is deleted.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      let subscription = event.newSubscription;
+      if (!subscription && VAPID_KEY) {
+        subscription = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeKey(VAPID_KEY),
+        });
+      }
+      if (!subscription) {
+        return;
+      }
+      const response = await fetch("/push/subscriptions", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...subscription.toJSON(), lang: self.navigator.language }),
+      });
+      if (!response.ok && response.status !== 401) {
+        throw new Error(`/push/subscriptions: ${response.status}`);
+      }
+    })(),
+  );
 });

@@ -25,6 +25,7 @@ import (
 	"github.com/Aohzan/kartenn/internal/config"
 	"github.com/Aohzan/kartenn/internal/db"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/notify"
 	"github.com/Aohzan/kartenn/internal/secret"
 	"github.com/Aohzan/kartenn/internal/wallet"
 	"github.com/Aohzan/kartenn/internal/web"
@@ -93,11 +94,24 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
+	devices := notify.NewStore(database, keys, nil)
+	stalePush, err := devices.CheckKeys(ctx)
+	if err != nil {
+		return err
+	}
+	stale += stalePush
 	switch {
 	case keys == nil:
 		slog.Warn("KARTENN_ENCRYPTION_KEY is not set: cards cannot be created")
 	case stale > 0:
-		slog.Warn("card codes or attachments are sealed by an old key: run kartenn rotate-key", "count", stale)
+		slog.Warn("card codes, attachments or push keys are sealed by an old key: run kartenn rotate-key", "count", stale)
+	}
+	var push *notify.Push
+	if keys != nil {
+		// The VAPID key is created at the first start.
+		if push, err = notify.NewPush(ctx, devices, notify.PushOptions{BaseURL: cfg.BaseURL}); err != nil {
+			return err
+		}
 	}
 	if swept, err := cards.SweepFiles(ctx); err != nil {
 		return err
@@ -133,6 +147,7 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 		// The dates shown; the expiry reminders will use it too.
 		TimeZone: cfg.TimeZone,
 		OIDC:     oidc,
+		Push:     push,
 	})
 	if err != nil {
 		return err
@@ -172,8 +187,8 @@ func serve(ctx context.Context, cfg config.Config) (err error) {
 	return nil
 }
 
-// rotateKey seals again with KARTENN_ENCRYPTION_KEY the codes that the keys
-// of KARTENN_ENCRYPTION_OLD_KEYS sealed. It runs next to the server, which
+// rotateKey seals again with KARTENN_ENCRYPTION_KEY the codes and push keys
+// that the keys of KARTENN_ENCRYPTION_OLD_KEYS sealed. It runs next to the server, which
 // reads both until the old keys are removed.
 func rotateKey(ctx context.Context, cfg config.Config, stdout io.Writer) (err error) {
 	if cfg.EncryptionKey == nil {
@@ -199,8 +214,12 @@ func rotateKey(ctx context.Context, cfg config.Config, stdout io.Writer) (err er
 	if err != nil {
 		return fmt.Errorf("rotate-key: %w", err)
 	}
-	_, err = fmt.Fprintf(stdout, "Key %s: codes sealed again: %d, number HMACs computed again: %d, attachments sealed again: %d.\n"+
-		"KARTENN_ENCRYPTION_OLD_KEYS may now be removed.\n", keys.Current(), r.Codes, r.Numbers, r.Files)
+	pushKeys, err := notify.NewStore(database, keys, nil).RotateKey(ctx)
+	if err != nil {
+		return fmt.Errorf("rotate-key: %w", err)
+	}
+	_, err = fmt.Fprintf(stdout, "Key %s: codes sealed again: %d, number HMACs computed again: %d, attachments sealed again: %d, push keys sealed again: %d.\n"+
+		"KARTENN_ENCRYPTION_OLD_KEYS may now be removed.\n", keys.Current(), r.Codes, r.Numbers, r.Files, pushKeys)
 	return err
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/Aohzan/kartenn/internal/card"
 	"github.com/Aohzan/kartenn/internal/catalog"
 	"github.com/Aohzan/kartenn/internal/i18n"
+	"github.com/Aohzan/kartenn/internal/notify"
 	"github.com/Aohzan/kartenn/internal/wallet"
 )
 
@@ -51,6 +52,9 @@ type Options struct {
 	Catalog *catalog.Store
 	// OIDC logs the users in.
 	OIDC *auth.OIDC
+	// Push sends the notifications, nil when KARTENN_ENCRYPTION_KEY is not
+	// set: devices cannot subscribe then.
+	Push *notify.Push
 	// TimeZone is the time zone of the dates shown, UTC when nil.
 	TimeZone *time.Location
 	// Now is the clock, time.Now when nil.
@@ -64,6 +68,8 @@ type Server struct {
 	pages  map[string]*template.Template
 	// sw is the script of the service worker, /sw.js.
 	sw []byte
+	// pushTests limits the test notifications of each user.
+	pushTests *limiter
 }
 
 // pageData is what every page template receives.
@@ -108,7 +114,7 @@ func New(opts Options) (*Server, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	s := &Server{opts: opts}
+	s := &Server{opts: opts, pushTests: newLimiter(pushTestsPerHour, time.Hour, opts.Now)}
 	if s.assets, err = newAssets(static); err != nil {
 		return nil, err
 	}
@@ -136,7 +142,7 @@ func New(opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.sw, err = newServiceWorker(s.assets, opts.Version, digest); err != nil {
+	if s.sw, err = newServiceWorker(s.assets, opts.Version, digest, s.vapidKey()); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -197,6 +203,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+offlinePath, s.offline)
 	mux.HandleFunc("GET /offline/cards", s.requireSession(s.offlineCards))
 	mux.HandleFunc("GET /settings", s.requireUser(s.settings))
+	mux.HandleFunc("POST /push/subscriptions", s.requireSession(s.subscribePush))
+	mux.HandleFunc("POST /push/subscriptions/delete", s.requireSession(s.unsubscribePush))
+	mux.HandleFunc("POST /push/test", s.requireSession(s.testPush))
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("GET /auth/login", s.startLogin)
 	mux.HandleFunc("GET /auth/callback", s.callback)

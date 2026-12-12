@@ -10,11 +10,14 @@ const ORIGIN = "https://kartenn.example.org";
 
 // worker loads sw.js. network answers fetch; copy tells whether the offline
 // copy of the cards exists; offlineLang is the language of the cached
-// offline page, none when undefined.
-function worker({ network, copy = false, offlineLang = "fr" }) {
+// offline page, none when undefined; vapidKey is VAPID_KEY.
+function worker({ network, copy = false, offlineLang = "fr", windows = [], vapidKey = "AQID" }) {
   const listeners = {};
   const timers = [];
   const fetched = [];
+  const shown = [];
+  const opened = [];
+  const subscribed = [];
   const stored = new Map();
   if (offlineLang) {
     stored.set("/offline", new Response("offline page", { headers: { "Content-Language": offlineLang } }));
@@ -25,11 +28,26 @@ function worker({ network, copy = false, offlineLang = "fr" }) {
   };
   const context = vm.createContext({
     VERSION: "v1",
-    ASSETS: [],
+    ASSETS: ["/static/abc/css/app.css", "/static/abc/icons/icon-192.png"],
     OFFLINE_URL: "/offline",
+    VAPID_KEY: vapidKey,
     self: {
       location: new URL(ORIGIN),
+      navigator: { language: "en-GB" },
       addEventListener: (type, listener) => (listeners[type] = listener),
+      registration: {
+        showNotification: async (title, options) => shown.push({ title, options }),
+        pushManager: {
+          subscribe: async (options) => {
+            subscribed.push(options);
+            return { toJSON: () => ({ endpoint: "https://push.example.org/new", keys: { p256dh: "k", auth: "a" } }) };
+          },
+        },
+      },
+      clients: {
+        matchAll: async () => windows,
+        openWindow: async (url) => opened.push(url),
+      },
     },
     caches: {
       match: async (url) => stored.get(url),
@@ -45,6 +63,7 @@ function worker({ network, copy = false, offlineLang = "fr" }) {
     Response,
     URL,
     Set,
+    atob,
   });
   vm.runInContext(source, context);
 
@@ -63,7 +82,13 @@ function worker({ network, copy = false, offlineLang = "fr" }) {
     listeners.message({ data, waitUntil: (promise) => (work = promise) });
     return work;
   };
-  return { navigate, message, timers, fetched, stored };
+  // dispatch sends an event of type to the worker and waits for its work.
+  const dispatch = (type, event) => {
+    let work = Promise.resolve();
+    listeners[type]({ ...event, waitUntil: (promise) => (work = promise) });
+    return work;
+  };
+  return { navigate, message, dispatch, timers, fetched, stored, shown, opened, subscribed };
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -125,5 +150,115 @@ describe("offline page language", () => {
     await w.message({ offlineLang: "fr" });
     await w.message("something else");
     assert.deepEqual(w.fetched, []);
+  });
+});
+
+// pushData is the data of a push message with body.
+const pushData = (body) => ({ json: () => JSON.parse(body) });
+
+describe("push messages", () => {
+  it("show the notification of the message", async () => {
+    const w = worker({ network: never });
+    const message = { title: "Fnac", body: "Expire dans 7 jours", url: `${ORIGIN}/cards/3`, tag: "card-3", lang: "fr" };
+    await w.dispatch("push", { data: pushData(JSON.stringify(message)) });
+    assert.equal(w.shown.length, 1);
+    const { title, options } = w.shown[0];
+    assert.equal(title, "Fnac");
+    assert.equal(options.body, "Expire dans 7 jours");
+    assert.equal(options.tag, "card-3");
+    assert.equal(options.lang, "fr");
+    assert.equal(options.icon, "/static/abc/icons/icon-192.png");
+    assert.equal(options.data.url, `${ORIGIN}/cards/3`);
+  });
+  it("show a notification for a message that is not JSON", async () => {
+    const w = worker({ network: never });
+    await w.dispatch("push", { data: pushData("not json") });
+    await w.dispatch("push", { data: null });
+    assert.deepEqual(
+      w.shown.map((n) => n.title),
+      ["Kartenn", "Kartenn"],
+    );
+  });
+});
+
+describe("notification clicks", () => {
+  const click = (w, url) => {
+    let closed = false;
+    const work = w.dispatch("notificationclick", {
+      notification: { data: { url }, close: () => (closed = true) },
+    });
+    return work.then(() => closed);
+  };
+  it("open the page of the notification", async () => {
+    const w = worker({ network: never });
+    assert.equal(await click(w, `${ORIGIN}/cards/3`), true);
+    // The reminders name a path of the site.
+    await click(w, "/cards/4");
+    assert.deepEqual(w.opened, [`${ORIGIN}/cards/3`, `${ORIGIN}/cards/4`]);
+  });
+  it("show the window already on the page", async () => {
+    let focused = false;
+    const w = worker({ network: never, windows: [{ url: `${ORIGIN}/cards/3`, focus: async () => (focused = true) }] });
+    await click(w, `${ORIGIN}/cards/3`);
+    assert.equal(focused, true);
+    assert.deepEqual(w.opened, []);
+  });
+  it("never open a page of another site", async () => {
+    const w = worker({ network: never });
+    await click(w, "https://evil.example.org/phishing");
+    await click(w, "javascript:alert(1)");
+    await click(w, undefined);
+    assert.deepEqual(w.opened, [`${ORIGIN}/`, `${ORIGIN}/`, `${ORIGIN}/`]);
+  });
+});
+
+describe("subscription changes", () => {
+  // server answers the POST of the worker with status.
+  const server = (status, posted) => async (request, init) => {
+    posted.push({ request, init });
+    return new Response(null, { status });
+  };
+  it("send the new subscription to the server", async () => {
+    const posted = [];
+    const w = worker({ network: server(204, posted) });
+    const subscription = {
+      toJSON: () => ({ endpoint: "https://push.example.org/renewed", keys: { p256dh: "k", auth: "a" } }),
+    };
+    await w.dispatch("pushsubscriptionchange", { oldSubscription: {}, newSubscription: subscription });
+    assert.deepEqual(w.subscribed, []);
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].request, "/push/subscriptions");
+    assert.equal(posted[0].init.method, "POST");
+    assert.deepEqual(JSON.parse(posted[0].init.body), {
+      endpoint: "https://push.example.org/renewed",
+      keys: { p256dh: "k", auth: "a" },
+      lang: "en-GB",
+    });
+  });
+  it("subscribe again with the key of the instance", async () => {
+    const posted = [];
+    const w = worker({ network: server(204, posted) });
+    // Neither the old subscription nor a new one: the browser dropped it.
+    await w.dispatch("pushsubscriptionchange", {});
+    assert.equal(w.subscribed.length, 1);
+    assert.equal(w.subscribed[0].userVisibleOnly, true);
+    assert.deepEqual([...w.subscribed[0].applicationServerKey], [1, 2, 3]);
+    assert.equal(JSON.parse(posted[0].init.body).endpoint, "https://push.example.org/new");
+  });
+  it("keep the subscription without a session", async () => {
+    const posted = [];
+    const w = worker({ network: server(401, posted) });
+    await w.dispatch("pushsubscriptionchange", {});
+    assert.equal(posted.length, 1);
+    assert.equal(w.subscribed.length, 1);
+  });
+  it("fail when the server refuses the subscription", async () => {
+    const w = worker({ network: server(500, []) });
+    await assert.rejects(w.dispatch("pushsubscriptionchange", {}));
+  });
+  it("do nothing without the key of the instance", async () => {
+    const w = worker({ network: async () => assert.fail("fetched"), vapidKey: "" });
+    await w.dispatch("pushsubscriptionchange", {});
+    assert.deepEqual(w.subscribed, []);
   });
 });

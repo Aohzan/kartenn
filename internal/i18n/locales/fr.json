@@ -438,5 +438,18 @@
   "settings.offline.off": "Désactivées sur cet appareil.",
   "settings.offline.pending": "Copie en cours…",
   "settings.offline.error": "La copie n’a pas pu être mise à jour, réessayez plus tard.",
-  "settings.logout": "Se déconnecter et effacer les cartes hors ligne"
+  "settings.reminders": "Rappels d’expiration",
+  "settings.push.label": "Notifications sur cet appareil",
+  "settings.push.enabled": "Activées sur cet appareil.",
+  "settings.push.off": "Désactivées sur cet appareil.",
+  "settings.push.pending": "Un instant…",
+  "settings.push.denied": "Le navigateur bloque les notifications de Kartenn : autorisez-les dans ses réglages.",
+  "settings.push.error": "Les notifications n’ont pas pu être modifiées, réessayez plus tard.",
+  "settings.push.unsupported": "Ce navigateur ne reçoit pas de notifications. Sur iPhone et iPad, ajoutez d’abord Kartenn à l’écran d’accueil, puis ouvrez-le depuis son icône.",
+  "settings.push.unavailable": "Indisponibles : l’instance n’a pas de clé de chiffrement.",
+  "settings.push.test": "Envoyer une notification de test",
+  "settings.push.sent": "Notification de test envoyée.",
+  "settings.push.help": "Les notifications passent par le service de push du navigateur et ne contiennent jamais de numéro ni de PIN. La déconnexion les désactive sur cet appareil.",
+  "settings.logout": "Se déconnecter et effacer les cartes hors ligne",
+  "push.test": "Les notifications fonctionnent sur cet appareil."
 }
