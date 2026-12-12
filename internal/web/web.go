@@ -71,8 +71,10 @@ type Options struct {
 type Server struct {
 	opts    Options
 	version version
-	assets  *assets
-	pages   map[string]*template.Template
+	// languages are the catalogs, each named in its own language.
+	languages []language
+	assets    *assets
+	pages     map[string]*template.Template
 	// sw is the script of the service worker, /sw.js.
 	sw []byte
 	// pushTests limits the test notifications of each user.
@@ -88,6 +90,14 @@ type pageData struct {
 	User *auth.User
 	// Page is the name of the page's template, for the navigation.
 	Page string
+	// Path is the page to come back to after a change of language, empty
+	// for a page answering a form.
+	Path string
+	// Languages are the choices of the language switch.
+	Languages []language
+	// Language is the language chosen, empty when the page follows the
+	// browser.
+	Language string
 	// Data is the page's own content.
 	Data any
 }
@@ -145,6 +155,9 @@ func New(opts Options) (*Server, error) {
 		opts.Now = time.Now
 	}
 	s := &Server{opts: opts, version: newVersion(opts.Version), pushTests: newLimiter(pushTestsPerHour, time.Hour, opts.Now)}
+	for _, tag := range opts.I18n.Langs() {
+		s.languages = append(s.languages, language{Tag: tag, Name: opts.I18n.Locale(tag).T("language.name")})
+	}
 	if s.assets, err = newAssets(static); err != nil {
 		return nil, err
 	}
@@ -244,6 +257,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /auth/login", s.startLogin)
 	mux.HandleFunc("GET /auth/callback", s.callback)
 	mux.HandleFunc("POST /auth/logout", s.logout)
+	mux.HandleFunc("POST /language", s.setLanguage)
 	mux.HandleFunc("GET /{$}", s.requireUser(s.home))
 	mux.HandleFunc("GET /wallets", s.requireUser(s.wallets))
 	mux.HandleFunc("POST /wallets", s.requireUser(s.createWallet))
@@ -402,16 +416,10 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 // page, which shows nothing else of theirs: the offline page.
 type localeKey struct{}
 
-// locale picks the language of the request: the user's own setting, then
-// the browser's.
+// locale picks the language of the request: the one chosen
+// (languageSetting), else the browser's.
 func (s *Server) locale(r *http.Request) *i18n.Locale {
-	var setting string
-	if u := userFrom(r.Context()); u != nil {
-		setting = u.Locale
-	} else if l, ok := r.Context().Value(localeKey{}).(string); ok {
-		setting = l
-	}
-	return s.opts.I18n.Match(setting, r.Header.Get("Accept-Language"))
+	return s.opts.I18n.Match(s.languageSetting(r), r.Header.Get("Accept-Language"))
 }
 
 // render executes a page into a buffer first, so that a template error
@@ -419,11 +427,16 @@ func (s *Server) locale(r *http.Request) *i18n.Locale {
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, data any) {
 	l := s.locale(r)
 	user := userFrom(r.Context())
-	buf, err := s.execute(page, pageData{L: l, Version: s.version, User: user, Page: page, Data: data})
+	chosen := s.languageSetting(r)
+	var back string
+	if r.Method == http.MethodGet {
+		back = r.URL.RequestURI()
+	}
+	buf, err := s.execute(page, pageData{L: l, Version: s.version, User: user, Page: page, Path: back, Languages: s.languages, Language: chosen, Data: data})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "render", "page", page, "error", err)
 		status = http.StatusInternalServerError
-		if buf, err = s.execute("error", pageData{L: l, Version: s.version, User: user, Page: "error", Data: errorPages[status]}); err != nil {
+		if buf, err = s.execute("error", pageData{L: l, Version: s.version, User: user, Page: "error", Path: back, Languages: s.languages, Language: chosen, Data: errorPages[status]}); err != nil {
 			slog.ErrorContext(r.Context(), "render", "page", "error", "error", err)
 			http.Error(w, http.StatusText(status), status)
 			return
@@ -442,6 +455,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 		h.Add("Vary", "Cookie")
 	} else {
 		h.Set("Cache-Control", "no-cache")
+		// The language chosen in the footer, without session.
+		h.Add("Vary", "Cookie")
 	}
 	h.Add("Vary", "Accept-Language")
 	w.WriteHeader(status)

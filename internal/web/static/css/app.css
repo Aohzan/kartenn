@@ -254,6 +254,34 @@ ul {
   text-decoration: underline;
 }
 
+.lang-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.lang-button {
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lang-button:hover {
+  color: var(--ink);
+}
+
+.lang-button[aria-current="true"] {
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .footer-version {
   color: inherit;
 }

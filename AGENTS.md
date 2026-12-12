@@ -30,7 +30,7 @@ cards from confirmation emails. Status: early development, nothing released.
 | `internal/db/` | SQLite connection (WAL, foreign keys, UTC times) and the embedded migrations, `migrations/sqlite/NNNN_description.sql`, with the Go steps SQL cannot do (`steps.go`, run in the migration's transaction after its SQL) |
 | `internal/naming/` | `Key`, the identity of a brand or provider name (NFC, Unicode lower case, inner spaces collapsed), and the default colors; a leaf package, used by the migrations |
 | `internal/auth/` | OIDC login (`oidc.go`: discovery on first use, PKCE, state, nonce) and the users and sessions in the database (`store.go`); `authtest/` serves a fake provider for the tests |
-| `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then `Accept-Language`, then French. `{{.L.N "key" n}}` picks `key.one` or `key.other`, `{{.L.Date (local t)}}` formats with `format.date` in `KARTENN_TIMEZONE` |
+| `internal/i18n/` | Message catalogs `locales/fr.json` and `locales/en.json`; language from the user's setting, then the `kartenn_lang` cookie (the choice of a browser without session), then `Accept-Language`, then French; the switch of the footer (`POST /language`, `language.go`) sets both, or clears both (`users.locale` NULL) for the browser's language, each catalog naming itself in `language.name`. `{{.L.N "key" n}}` picks `key.one` or `key.other`, `{{.L.Date (local t)}}` formats with `format.date` in `KARTENN_TIMEZONE` |
 | `internal/wallet/` | Wallets, members and invite links (`Store`); every method takes the acting user and checks the membership in its transaction. `Lock` and `RoleIn` let other stores do the same |
 | `internal/card/` | Cards (`Store`), with the same membership checks: a non-member gets `ErrNotFound`. Codes sealed by `internal/secret`, never logged; spending (`spend.go`), attachments (`attachment.go`), key rotation (`rotate.go`) |
 | `internal/catalog/` | Instance-wide reference data, any logged in user edits it: brands (`brand.go`: color, default barcode format, logo in the database), providers (`provider.go`) and their offers (`offer.go`, one per provider and brand). `EnsureBrand` finds or creates a card's brand in the card's transaction |
@@ -321,8 +321,9 @@ cards from confirmation emails. Status: early development, nothing released.
 - Layout: the header holds the logo only, linking home; the navigation is
   the floating glass bar at the bottom on every screen; the footer of every
   page links the version (the tag page for a release, the repository for
-  `dev`) and, when logged in, names the user (link to the settings) next to
-  the logout button.
+  `dev`), offers the language switch (but on the offline page) and, when
+  logged in, names the user (link to the settings) next to the logout
+  button.
 - Pages: no inline script, style or event attribute, no third-party origin:
   the CSP is `'self'` only. Static files are referenced with
   `{{asset "css/app.css"}}`, which adds the content hash of the static tree
