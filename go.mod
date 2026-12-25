@@ -3,7 +3,7 @@ module github.com/Aohzan/kartenn
 go 1.26.0
 
 require (
-	github.com/boombuler/barcode v1.1.1
+	github.com/boombuler/barcode v1.2.0
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.9.0
